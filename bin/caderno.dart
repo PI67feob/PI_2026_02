@@ -4,20 +4,16 @@ import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
-import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
-import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
-import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 
 /// Menu interativo do Caderno de Campo.
 ///
 /// Sem argumento (`dart run bin/caderno.dart`), usa os repositórios em memória:
 /// não precisa de banco, mas tudo o que for cadastrado some quando o programa
-/// termina. Com `--mysql` (`dart run bin/caderno.dart --mysql`), lê e grava no
-/// MySQL da AWS: as variáveis `DB_*` precisam estar exportadas e o
-/// `global-bundle.pem` na raiz do projeto (veja `.env.example` e o README).
-///
-/// Todo o menu está em `lib/cli/`. Este arquivo só escolhe de onde vêm os
-/// dados, abre e fecha a conexão e entrega o teclado e a tela ao menu.
+/// termina. Com `--mysql` (`dart run bin/caderno.dart --mysql`), tenta ler o
+/// `.env` (ou variáveis `DB_*`) e gravar no MySQL da AWS. Se o banco estiver
+/// offline, exibe um aviso claro e abre normalmente em modo local temporário
+/// (a menos que `--exigir-mysql` seja passado).
 Future<void> main(List<String> argumentos) async {
   final desconhecidos = argumentos.where(
     (argumento) => !_argumentosConhecidos.contains(argumento),
@@ -37,25 +33,22 @@ Future<void> main(List<String> argumentos) async {
   // A pausa "Aperte Enter" só faz sentido com uma pessoa na frente da tela:
   // com as respostas vindas de um arquivo ou de um pipe, ela só atrapalharia.
   final pausas = stdin.hasTerminal && !argumentos.contains('--sem-pausa');
-  if (!argumentos.contains('--mysql')) {
-    await MenuCaderno(
-      Repositorios.memoria(),
-      terminal,
-      pausas: pausas,
-    ).executar();
-    return;
-  }
+  final tentarMysql = argumentos.contains('--mysql');
+  final exigirMysql = argumentos.contains('--exigir-mysql');
 
-  ConexaoMysql? banco;
+  ResultadoInicializacaoBanco? inicio;
   try {
-    stdout.writeln('Conectando ao MySQL...');
-    banco = await ConexaoMysql.abrir(ConfiguracaoBanco.doAmbiente());
-    stdout.writeln('Conectado.\n');
-    await MenuCaderno(
-      Repositorios.mysql(banco),
-      terminal,
-      pausas: pausas,
-    ).executar();
+    if (tentarMysql) {
+      stdout.writeln('Verificando conexão com o MySQL na AWS...');
+    }
+    inicio = await inicializarRepositorios(
+      tentarMysql: tentarMysql,
+      exigirMysql: exigirMysql,
+    );
+    if (tentarMysql) {
+      stdout.writeln('${inicio.mensagemStatus}\n');
+    }
+    await MenuCaderno(inicio.repositorios, terminal, pausas: pausas).executar();
   } on PersistenciaException catch (erro) {
     stderr.writeln('\nFALHOU: ${erro.mensagem}');
     stderr.writeln('Causa técnica: ${erro.causa}');
@@ -66,24 +59,32 @@ Future<void> main(List<String> argumentos) async {
     stderr.writeln(_dicaDeConexao);
     exitCode = 1;
   } finally {
-    await banco?.fechar();
+    await inicio?.conexao?.fechar();
   }
 }
 
-const _argumentosConhecidos = {'--mysql', '--sem-pausa', '--ajuda', '-h'};
+const _argumentosConhecidos = {
+  '--mysql',
+  '--exigir-mysql',
+  '--sem-pausa',
+  '--ajuda',
+  '-h',
+};
 
 const _dicaDeConexao =
-    'Confira as variáveis DB_HOST, DB_PORT, DB_NAME, DB_USER e DB_PASSWORD, '
-    'o arquivo global-bundle.pem na raiz do projeto e se o seu IP está '
-    'liberado no banco (README, "Rodando no MySQL").';
+    'Confira o arquivo .env (baseado no .env.example) ou as variáveis '
+    'DB_HOST, DB_PORT, DB_NAME, DB_USER e DB_PASSWORD, o arquivo '
+    'global-bundle.pem na raiz do projeto e se o seu IP está liberado no '
+    'banco (README, "Rodando no MySQL").';
 
 const _ajuda = '''
 Menu do Caderno de Campo.
 
 Uso:
-  dart run bin/caderno.dart           dados em memória (somem ao sair)
-  dart run bin/caderno.dart --mysql   dados no MySQL da AWS
-  dart run bin/caderno.dart --ajuda   mostra esta mensagem
+  dart run bin/caderno.dart                dados em memória (somem ao sair)
+  dart run bin/caderno.dart --mysql        tenta MySQL da AWS (abre local se offline)
+  dart run bin/caderno.dart --mysql --exigir-mysql   falha se AWS estiver offline
+  dart run bin/caderno.dart --ajuda        mostra esta mensagem
 
 Opção extra:
   --sem-pausa   não espera o Enter depois de cada opção do menu

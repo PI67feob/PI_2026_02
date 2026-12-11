@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
+import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/memoria/repositorios_memoria.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -43,14 +44,14 @@ Future<void> main(List<String> argumentos) async {
 
   ConexaoMysql? banco;
   try {
-    banco = await ConexaoMysql.abrir(ConfiguracaoBanco.doAmbiente());
+    banco = await ConexaoMysql.abrir(ConfiguracaoBanco.carregar());
     await _demonstracao(Repositorios.mysql(banco));
   } on PersistenciaException catch (erro) {
-    stderr.writeln('\nFALHOU: ${erro.mensagem}');
+    stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
     stderr.writeln('Causa técnica: ${erro.causa}');
     exitCode = 1;
   } on AgroGestorException catch (erro) {
-    stderr.writeln('\nFALHOU: $erro');
+    stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
     exitCode = 1;
   } finally {
     await banco?.fechar();
