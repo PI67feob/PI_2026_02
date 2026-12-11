@@ -1,0 +1,11 @@
+Produto,Data,Quantidade,Unidade medida ,Especie,Descrição,Loja,Numero NF ,Valor unidade,Valor total,Origem,Link
+Roçadeira 2 facas,13/07/2026,1,Unidade,Funcionários,Roçadeira,Loja A,100,"R$ 1.833,19","R$ 1.833,19",Nota fiscal,
+Roçadeira 2 facas,13/07/2026,1,Unidade,Funcionários,Roçadeira,Loja A,100,"R$ 1.833,19","R$ 1.833,19",Nota fiscal,
+Gasolina Comum,17/02/2026,"37,95",Litros,Carros,Gasolina,Posto B,200,"R$ 6,06","R$ 229,98",Nota fiscal,
+Gasolina Comum,27/04/2026,"41,85",Litros,Carros,Gasolina,Posto B,201,"R$ 6,69","R$ 279,98",Nota fiscal,
+,,,,,,,,,,,
+,,,,,,,,,,,
+Herbicida X,23/03/2026,4.000,Litros,Insumos,Herbicida,Loja A,300,"R$ 500,00","R$ 22.880,00",Nota fiscal,
+Peça Y,23/06/2026,2,Unidade,tratores,Peças para trator,Loja C,4432,"R$ 10,00","R$ 20,00",Nota fiscal,
+Peça Z,23/09/2026,1,Unidade,tratores,Peças para trator,Loja C,4432,"R$ 50,00","R$ 99,00",Nota fiscal,
+,,3,,,,,,,,,

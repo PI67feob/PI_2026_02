@@ -15,3 +15,6 @@ global-bundle.pem
 
 # Sistema
 .DS_Store
+
+# Compras guardadas pelo app sem banco (dados reais da fazenda)
+dados/

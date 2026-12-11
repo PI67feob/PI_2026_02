@@ -2,6 +2,12 @@
 
 ### Adicionado
 
+- Notas fiscais e compras (`lib/notas/`, `lib/cli/menu_notas.dart`): a planilha "Nf 2026"
+  dentro do Caderno. Leitura de NF-e XML portada do Apps Script (tonelada agora vira kg),
+  leitura e escrita do CSV da planilha, conferência de erros, consultas de gastos e
+  ligação das compras de insumo ao cadastro. Opção 10 do menu, `bin/notas.dart`, painel
+  no navegador em `bin/painel.dart` e tabela `nota_fiscal_item`
+  (`banco/notas_fiscais.sql`). Guia em `docs/notas_fiscais/LEIA-ME.md`.
 - POO: `Entidade` (base com id), `Aplicacao`, `AplicacaoInsumo`, `UnidadeDose` e a
   função `criarAplicador`.
 - Exceções `DadoInvalidoException` e `RegistroNaoEncontradoException`.

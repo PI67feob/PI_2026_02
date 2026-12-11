@@ -4,6 +4,8 @@ import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/notas/compras_repository.dart';
+import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -42,6 +44,8 @@ Future<void> main(List<String> argumentos) async {
       Repositorios.memoria(),
       terminal,
       pausas: pausas,
+      // As compras (planilha de notas) ficam num CSV para não sumirem.
+      compras: ComprasRepositoryArquivo(arquivoPadraoDeCompras),
     ).executar();
     return;
   }
@@ -55,6 +59,7 @@ Future<void> main(List<String> argumentos) async {
       Repositorios.mysql(banco),
       terminal,
       pausas: pausas,
+      compras: ComprasRepositoryMysql(banco),
     ).executar();
   } on PersistenciaException catch (erro) {
     stderr.writeln('\nFALHOU: ${erro.mensagem}');
@@ -81,7 +86,9 @@ const _ajuda = '''
 Menu do Caderno de Campo.
 
 Uso:
-  dart run bin/caderno.dart           dados em memória (somem ao sair)
+  dart run bin/caderno.dart           dados em memória (somem ao sair);
+                                      as compras/notas ficam em
+                                      dados/notas_fiscais.csv
   dart run bin/caderno.dart --mysql   dados no MySQL da AWS
   dart run bin/caderno.dart --ajuda   mostra esta mensagem
 

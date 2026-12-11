@@ -26,6 +26,12 @@ O que o código já faz:
 3. **Totaliza o desperdício** de todas as aplicações, separando litros de quilos.
 4. **Recusa dado inválido** com exceções próprias, e nada é gravado pela metade.
 
+5. **Controla as compras e notas fiscais** (a planilha "Nf 2026"): importa o XML da NF-e,
+   traz e devolve a planilha em CSV, acha erros (linhas repetidas, datas trocadas) e
+   responde consultas de gastos por período, tipo, loja, produto e histórico de preço.
+   Tem painel no navegador (`dart run bin/painel.dart`). Detalhes em
+   [`docs/notas_fiscais/LEIA-ME.md`](docs/notas_fiscais/LEIA-ME.md).
+
 ---
 
 ## Frentes de trabalho

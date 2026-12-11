@@ -3,6 +3,7 @@ import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/interacao.dart';
 import 'package:caderno_fazenda/cli/menu_calculadora.dart';
 import 'package:caderno_fazenda/cli/menu_manutencao.dart';
+import 'package:caderno_fazenda/cli/menu_notas.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
@@ -14,6 +15,7 @@ import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/aplicacao_service.dart';
 import 'package:caderno_fazenda/services/dose_informada.dart';
@@ -54,7 +56,17 @@ class MenuCaderno {
   final Repositorios _repositorios;
   final Interacao _ui;
   final DateTime Function() _agora;
+  final ComprasRepository _compras;
   ParametrosOperacionais _parametros;
+
+  /// O menu da planilha de notas fiscais. Fica guardado para o período
+  /// escolhido nas consultas continuar valendo ao voltar nele.
+  late final MenuNotas _menuNotas = MenuNotas(
+    _ui,
+    _compras,
+    insumos: _repositorios.insumos,
+    agora: _agora,
+  );
 
   /// Cria o menu sobre [repositorios], conversando pelo [terminal].
   ///
@@ -70,8 +82,10 @@ class MenuCaderno {
     ParametrosOperacionais? parametros,
     DateTime Function()? agora,
     bool pausas = false,
+    ComprasRepository? compras,
   }) : _ui = Interacao(terminal, pausas: pausas),
        _agora = agora ?? DateTime.now,
+       _compras = compras ?? ComprasRepositoryMemoria(),
        _parametros =
            parametros ??
            ParametrosOperacionais(
@@ -128,6 +142,10 @@ class MenuCaderno {
         OpcaoMenu(
           'Excluir um registro (cadastros e aplicações)',
           () => _manutencao.excluir(),
+        ),
+        OpcaoMenu(
+          'Notas fiscais e compras (planilha, consultas de gastos)',
+          () => _menuNotas.executar(),
         ),
       ], saida: 'Sair');
       _ui.linha('\nAté logo!\n');

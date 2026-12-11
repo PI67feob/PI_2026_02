@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <!-- Nota de EXEMPLO para os testes: valores e empresa fictícios. -->
+  <NFe>
+    <infNFe Id="NFe35261100000000000100550010000012341000012345" versao="4.00">
+      <ide>
+        <nNF>1234</nNF>
+        <dhEmi>2026-11-10T09:30:00-03:00</dhEmi>
+        <finNFe>1</finNFe>
+      </ide>
+      <emit>
+        <CNPJ>00000000000100</CNPJ>
+        <xNome>LOJA EXEMPLO AGROPECUARIA LTDA</xNome>
+        <xFant>AGRO EXEMPLO</xFant>
+      </emit>
+      <det nItem="1">
+        <prod>
+          <cProd>101</cProd>
+          <xProd>HERBICIDA TESTE 20L (FABRICANTE)</xProd>
+          <NCM>38089399</NCM>
+          <uCom>UN</uCom>
+          <qCom>3.0000</qCom>
+          <vUnCom>500.0000</vUnCom>
+          <vProd>1500.00</vProd>
+          <vDesc>30.00</vDesc>
+        </prod>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>202</cProd>
+          <xProd>ADUBO FORMULADO 20-05-20</xProd>
+          <NCM>31052000</NCM>
+          <uCom>TON</uCom>
+          <qCom>2.0000</qCom>
+          <vUnCom>3000.0000</vUnCom>
+          <vProd>6000.00</vProd>
+        </prod>
+      </det>
+      <det nItem="3">
+        <prod>
+          <cProd>303</cProd>
+          <xProd>CABO FLEXIVEL 10,0MM (M)</xProd>
+          <NCM>85444900</NCM>
+          <uCom>M</uCom>
+          <qCom>70.0000</qCom>
+          <vUnCom>12.50</vUnCom>
+          <vProd>875.00</vProd>
+          <vDesc>32.74</vDesc>
+        </prod>
+      </det>
+      <total>
+        <ICMSTot>
+          <vProd>8375.00</vProd>
+          <vDesc>62.74</vDesc>
+          <vFrete>50.00</vFrete>
+          <vOutro>0.00</vOutro>
+          <vIPI>0.00</vIPI>
+          <vST>0.00</vST>
+          <vNF>8362.26</vNF>
+        </ICMSTot>
+      </total>
+    </infNFe>
+  </NFe>
+</nfeProc>
