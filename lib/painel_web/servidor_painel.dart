@@ -12,6 +12,7 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
+import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -70,6 +71,9 @@ class ServidorPainel {
   }
 
   Future<void> _tratarRequisicao(HttpRequest req) async {
+    if (await tentarServirAtivoCarbon(req, req.uri.path)) {
+      return;
+    }
     if (req.uri.path == '/compras' || req.uri.path.startsWith('/compras/')) {
       await _compras.atender(req, prefixo: '/compras');
       return;
