@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 
 /// Menu interativo do Caderno de Campo.
@@ -15,14 +17,25 @@ import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 /// offline, exibe um aviso claro e abre normalmente em modo local temporário
 /// (a menos que `--exigir-mysql` seja passado).
 Future<void> main(List<String> argumentos) async {
-  final desconhecidos = argumentos.where(
-    (argumento) => !_argumentosConhecidos.contains(argumento),
-  );
-  if (desconhecidos.isNotEmpty) {
-    stderr.writeln('Argumento desconhecido: ${desconhecidos.join(' ')}\n');
-    stderr.writeln(_ajuda);
-    exitCode = 64;
-    return;
+  var portaWeb = 8080;
+  for (final argumento in argumentos) {
+    if (argumento.startsWith('--porta=')) {
+      final lida = int.tryParse(argumento.substring('--porta='.length));
+      if (lida == null || lida < 1 || lida > 65535) {
+        stderr.writeln('Porta inválida: $argumento\n');
+        stderr.writeln(_ajuda);
+        exitCode = 64;
+        return;
+      }
+      portaWeb = lida;
+      continue;
+    }
+    if (!_argumentosConhecidos.contains(argumento)) {
+      stderr.writeln('Argumento desconhecido: $argumento\n');
+      stderr.writeln(_ajuda);
+      exitCode = 64;
+      return;
+    }
   }
   if (argumentos.contains('--ajuda') || argumentos.contains('-h')) {
     stdout.writeln(_ajuda);
@@ -35,8 +48,10 @@ Future<void> main(List<String> argumentos) async {
   final pausas = stdin.hasTerminal && !argumentos.contains('--sem-pausa');
   final tentarMysql = argumentos.contains('--mysql');
   final exigirMysql = argumentos.contains('--exigir-mysql');
+  final abrirWeb = argumentos.contains('--web');
 
   ResultadoInicializacaoBanco? inicio;
+  ServidorPainel? servidorWeb;
   try {
     if (tentarMysql) {
       stdout.writeln('Verificando conexão com o MySQL na AWS...');
@@ -47,6 +62,20 @@ Future<void> main(List<String> argumentos) async {
     );
     if (tentarMysql) {
       stdout.writeln('${inicio.mensagemStatus}\n');
+    }
+    if (abrirWeb) {
+      servidorWeb = ServidorPainel(inicio);
+      await servidorWeb.iniciar(porta: portaWeb);
+      stdout.writeln('Painel Web Rural pronto em: ${servidorWeb.url}');
+      stdout.writeln('Pressione Ctrl+C para encerrar.');
+      final encerrar = Completer<void>();
+      ProcessSignal.sigint.watch().listen((_) {
+        if (!encerrar.isCompleted) {
+          encerrar.complete();
+        }
+      });
+      await encerrar.future;
+      return;
     }
     await MenuCaderno(inicio.repositorios, terminal, pausas: pausas).executar();
   } on PersistenciaException catch (erro) {
@@ -59,6 +88,7 @@ Future<void> main(List<String> argumentos) async {
     stderr.writeln(_dicaDeConexao);
     exitCode = 1;
   } finally {
+    await servidorWeb?.fechar();
     await inicio?.conexao?.fechar();
   }
 }
@@ -66,6 +96,7 @@ Future<void> main(List<String> argumentos) async {
 const _argumentosConhecidos = {
   '--mysql',
   '--exigir-mysql',
+  '--web',
   '--sem-pausa',
   '--ajuda',
   '-h',
@@ -83,6 +114,7 @@ Menu do Caderno de Campo.
 Uso:
   dart run bin/caderno.dart                dados em memória (somem ao sair)
   dart run bin/caderno.dart --mysql        tenta MySQL da AWS (abre local se offline)
+  dart run bin/caderno.dart --web          abre o Painel Web Rural no navegador
   dart run bin/caderno.dart --mysql --exigir-mysql   falha se AWS estiver offline
   dart run bin/caderno.dart --ajuda        mostra esta mensagem
 
