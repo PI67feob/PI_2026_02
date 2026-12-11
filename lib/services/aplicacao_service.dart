@@ -326,17 +326,25 @@ class AplicacaoService {
     return decisao;
   }
 
-  /// Passo 8: números de um insumo (previsto, a comprar, desperdício e
-  /// status de sobredose).
+  /// Passo 8: números de um insumo (previsto, realizado, desperdício, a comprar
+  /// e status de sobredose).
   AvaliacaoInsumo _avaliar(AplicacaoInsumo item, double areaHa) {
     final prevista = quantidadeProdutoPorHa(areaHa, item.dosePrevista);
     final fator = parametros.fatorCompra;
     final compra = quantidadeAComprar(prevista, fator: fator);
 
+    double? quantidadeRealizada;
+    double? quantidadeDesperdicada;
     double? percentual;
     StatusSobredose? status;
     final realizada = item.doseRealizada;
     if (realizada != null) {
+      quantidadeRealizada = quantidadeProdutoPorHa(areaHa, realizada);
+      quantidadeDesperdicada = quantidadeDesperdicadaNaArea(
+        areaHa,
+        item.dosePrevista,
+        realizada,
+      );
       percentual = percentualDesperdicio(item.dosePrevista, realizada);
       status = avaliarSobredose(
         item.dosePrevista,
@@ -347,6 +355,8 @@ class AplicacaoService {
     return AvaliacaoInsumo(
       item: item,
       quantidadePrevista: prevista,
+      quantidadeRealizada: quantidadeRealizada,
+      quantidadeDesperdicada: quantidadeDesperdicada,
       quantidadeAComprar: compra,
       percentualDesperdicio: percentual,
       statusSobredose: status,

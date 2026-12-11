@@ -4,9 +4,11 @@ import 'package:caderno_fazenda/cli/interacao.dart';
 import 'package:caderno_fazenda/cli/menu_calculadora.dart';
 import 'package:caderno_fazenda/cli/menu_manutencao.dart';
 import 'package:caderno_fazenda/cli/menu_notas.dart';
+import 'package:caderno_fazenda/cli/menu_painel_rural.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
+import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
@@ -116,6 +118,16 @@ class MenuCaderno {
     );
   }
 
+  MenuPainelRural get _painelRural {
+    return MenuPainelRural(
+      _ui,
+      _repositorios,
+      parametros: () => _parametros,
+      agora: _agora,
+      mostrarResultado: _mostrarResultado,
+    );
+  }
+
   /// Mostra o menu principal e só volta quando o usuário sair (opção 0) ou a
   /// entrada de texto acabar.
   Future<void> executar() async {
@@ -144,6 +156,14 @@ class MenuCaderno {
           () => _manutencao.excluir(),
         ),
         OpcaoMenu(
+          'Registro rápido de aplicação (3 passos - modo campo)',
+          () => _painelRural.registroRapidoCampo(),
+        ),
+        OpcaoMenu(
+          'Painel da fazenda (abas: Estoque | Talhão/Safra | Desperdício | Histórico)',
+          () => _painelRural.abrirPainelAbas(),
+        ),
+        OpcaoMenu(
           'Notas fiscais e compras (planilha, consultas de gastos)',
           () => _menuNotas.executar(),
         ),
@@ -160,6 +180,12 @@ class MenuCaderno {
     _ui.linha('  CADERNO DE CAMPO - controle de insumos agrícolas');
     _ui.linha('  Dados: ${_repositorios.origem}');
     _ui.linha('==================================================');
+    if (_repositorios.avisoOffline != null) {
+      _ui.linha();
+      _ui.linha('--------------------------------------------------');
+      _ui.linha('  AVISO DO BANCO AWS: ${_repositorios.avisoOffline}');
+      _ui.linha('--------------------------------------------------');
+    }
     if (!_repositorios.persistente) {
       _ui.linha();
       _ui.linha('Atenção: nada fica salvo, tudo some quando você sair.');
@@ -227,6 +253,12 @@ class MenuCaderno {
       return;
     }
     final area = await _repositorios.areas.salvar(Area(nome: nome));
+    _repositorios.auditoria.registrar(
+      tabela: 'area',
+      chaveRegistro: '${area.id}',
+      acao: 'CADASTRO',
+      resumo: 'Área ${area.nome}',
+    );
     _ui.sucesso('Área cadastrada: [${area.id}] ${area.nome}');
   }
 
@@ -258,6 +290,12 @@ class MenuCaderno {
       nome: nome,
       hectares: hectares,
     );
+    _repositorios.auditoria.registrar(
+      tabela: 'talhao',
+      chaveRegistro: '${talhao.id}',
+      acao: 'CADASTRO',
+      resumo: 'Talhão ${talhao.area.nome}/${talhao.nome}',
+    );
     _ui.sucesso('Talhão cadastrado: [${talhao.id}] ${descreverTalhao(talhao)}');
   }
 
@@ -282,6 +320,12 @@ class MenuCaderno {
     }
     final insumo = await _repositorios.insumos.salvar(
       Insumo(nome: nome, tipo: tipo, marca: marca),
+    );
+    _repositorios.auditoria.registrar(
+      tabela: 'insumo',
+      chaveRegistro: '${insumo.id}',
+      acao: 'CADASTRO',
+      resumo: 'Insumo ${insumo.nome}',
     );
     _ui.sucesso('Insumo cadastrado: [${insumo.id}] ${descreverInsumo(insumo)}');
   }
@@ -504,6 +548,12 @@ class MenuCaderno {
       motivoReaplicacao: motivo,
       observacao: observacao,
     );
+    _repositorios.auditoria.registrar(
+      tabela: 'aplicacao',
+      chaveRegistro: '${resultado.aplicacao.id}',
+      acao: 'CADASTRO',
+      resumo: 'Aplicação #${resultado.aplicacao.id} (${operacao.descricao})',
+    );
     _mostrarResultado(resultado);
   }
 
@@ -628,6 +678,7 @@ class MenuCaderno {
     final aplicador = aplicacao.aplicador;
     _ui.secao('APLICAÇÃO ${aplicacao.id} REGISTRADA');
     _ui.linha('  Data: ${formatarData(aplicacao.data)}');
+    _ui.linha('  Safra: ${safraDeCafe(aplicacao.data)}');
     _ui.linha('  Aplicador: ${aplicador.descreverCapacidade()}');
     _ui.linha('  Registrado em: ${aplicador.origemDoRegistro()}');
     _ui.linha('  Área total: ${formatarNumero(aplicacao.areaTotalHa)} ha');
@@ -724,6 +775,22 @@ class MenuCaderno {
       OpcaoMenu('Operações', _listarOperacoes),
       OpcaoMenu('Aplicações registradas', _listarAplicacoes),
       OpcaoMenu('Aplicações a reaplicar (imprevistos)', _listarReaplicacoes),
+      OpcaoMenu(
+        'Estoque no galpão e reposição',
+        () => _painelRural.abaEstoque(),
+      ),
+      OpcaoMenu(
+        'Consumo por talhão e por safra',
+        () => _painelRural.abaConsumoTalhaoSafra(),
+      ),
+      OpcaoMenu(
+        'Desperdício detalhado (insumo, talhão e equipamento)',
+        () => _painelRural.abaDesperdicio(),
+      ),
+      OpcaoMenu(
+        'Histórico completo e auditoria',
+        () => _painelRural.abaHistorico(),
+      ),
     ]);
   }
 
@@ -883,6 +950,7 @@ class MenuCaderno {
       _ui.linha();
     }
     _ui.linha('  Data: ${formatarData(aplicacao.data)}');
+    _ui.linha('  Safra: ${safraDeCafe(aplicacao.data)}');
     _ui.linha('  Operação: ${aplicacao.operacao.descricao}');
     _ui.linha('  Aplicador: ${aplicador.descreverCapacidade()}');
     _ui.linha('  Registrado em: ${aplicador.origemDoRegistro()}');

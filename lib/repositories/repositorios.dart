@@ -4,12 +4,14 @@ import 'package:caderno_fazenda/repositories/interfaces/area_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/insumo_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/operacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/talhao_repository.dart';
+import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/memoria/repositorios_memoria.dart';
 import 'package:caderno_fazenda/repositories/mysql/aplicacao_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/aplicador_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/area_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/insumo_repository_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/leitor_consulta_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/operacao_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/talhao_repository_mysql.dart';
 
@@ -27,12 +29,25 @@ class Repositorios {
   /// termina (MySQL); `false` se some (memória).
   final bool persistente;
 
+  /// Mensagem explicativa quando o app tentou conectar na AWS, mas o banco
+  /// estava offline hoje e abriu em modo local temporário.
+  final String? avisoOffline;
+
   final AreaRepository areas;
   final TalhaoRepository talhoes;
   final InsumoRepository insumos;
   final AplicadorRepository aplicadores;
   final OperacaoRepository operacoes;
   final AplicacaoRepository aplicacoes;
+
+  /// Entradas manuais de insumos no galpão informadas na sessão atual.
+  final EstoqueMemoria entradasEstoque;
+
+  /// Trilha local de alterações quando o app roda sem MySQL.
+  final AuditoriaMemoria auditoria;
+
+  /// Leitor somente-leitura do MySQL (estoque físico e histórico de triggers).
+  final LeitorConsultaMysql? leitorConsultaMysql;
 
   Repositorios({
     required this.origem,
@@ -43,13 +58,21 @@ class Repositorios {
     required this.aplicadores,
     required this.operacoes,
     required this.aplicacoes,
-  });
+    this.avisoOffline,
+    EstoqueMemoria? entradasEstoque,
+    AuditoriaMemoria? auditoria,
+    this.leitorConsultaMysql,
+  }) : entradasEstoque = entradasEstoque ?? EstoqueMemoria(),
+       auditoria = auditoria ?? AuditoriaMemoria();
 
   /// Repositórios provisórios em memória: não precisam de banco.
-  factory Repositorios.memoria() {
+  factory Repositorios.memoria({String? avisoOffline}) {
     return Repositorios(
-      origem: 'dados em memória',
+      origem: avisoOffline == null
+          ? 'dados em memória'
+          : 'modo local temporário (banco AWS offline)',
       persistente: false,
+      avisoOffline: avisoOffline,
       areas: AreaRepositoryMemoria(),
       talhoes: TalhaoRepositoryMemoria(),
       insumos: InsumoRepositoryMemoria(),
@@ -82,6 +105,7 @@ class Repositorios {
         talhoes: talhoes,
         insumos: insumos,
       ),
+      leitorConsultaMysql: LeitorConsultaMysql(banco),
     );
   }
 }

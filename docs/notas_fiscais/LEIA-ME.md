@@ -8,12 +8,13 @@ de gastos simples de usar.
 
 | Comando | O que abre |
 |---|---|
-| `dart run bin/painel.dart` | **Painel no navegador** (recomendado para o dia a dia). Abra `http://localhost:8080`. |
-| `dart run bin/caderno.dart` | Menu completo do Caderno. A opção **10** é "Notas fiscais e compras". |
+| `dart run bin/painel.dart` | **Painel no navegador** (recomendado). Abra `http://127.0.0.1:8080/`; as compras ficam na aba **7. Compras e Notas** (`http://127.0.0.1:8080/compras/`). |
+| `dart run bin/caderno.dart` | Menu completo do Caderno. A opção **12** é "Notas fiscais e compras". |
+| `dart run bin/caderno.dart --web` | O mesmo painel do navegador, aberto pelo Caderno. |
 | `dart run bin/notas.dart` | Só o menu de notas, direto no terminal. |
-| `... --mysql` | Em `caderno.dart` e `painel.dart`: lê e grava no MySQL da AWS em vez do arquivo. |
+| `... --mysql` | Em `caderno.dart` e `painel.dart`: lê e grava no MySQL da AWS (configurado no `.env`). |
 
-Sem `--mysql`, as compras ficam em `dados/notas_fiscais.csv` (mesmas colunas da
+Sem `--mysql`, ou com o banco fora do ar, as compras ficam em `dados/notas_fiscais.csv` (mesmas colunas da
 planilha; abre no Excel). A pasta `dados/` não vai para o git.
 
 ### Primeira vez
@@ -69,7 +70,7 @@ Todas as abas obedecem ao **Período** lá em cima (tudo, este ano, ano passado,
 
 ## Ligação com o Caderno de Campo
 
-No menu do Caderno, opção 10 > 8 "Insumos comprados x cadastro do Caderno": lista as
+No menu do Caderno, opção 12 > 8 "Insumos comprados x cadastro do Caderno": lista as
 compras com espécie "Insumos", mostra qual insumo cadastrado corresponde a cada uma e
 cadastra os que faltam (tipo = Descrição da planilha, ex.: Herbicida). Assim os insumos
 comprados já aparecem ao registrar uma aplicação.
@@ -81,7 +82,7 @@ Não mexe em `compra`/`item_compra`: aquelas são o recorte de insumos de aplica
 guarda todas as compras (gasolina, peças, EPI...).
 
 ```bash
-# com as variáveis DB_* exportadas e o global-bundle.pem na raiz (ver README)
+# com o .env preenchido e o global-bundle.pem na raiz (ver RESUMO_ANTIGRAVITY.md)
 dart run tool/aplicar_sql.dart banco/notas_fiscais.sql
 dart run bin/painel.dart --mysql
 ```
@@ -100,7 +101,7 @@ Importar > CSV, e escolha `dados/notas_fiscais.csv`.
 | `lib/notas/consultas_compras.dart` | Período, resumo, agrupamentos, mês a mês, preço, notas. |
 | `lib/notas/ligacao_insumos.dart` | Compras de insumo x cadastro de insumos do Caderno. |
 | `lib/notas/compras_repository*.dart` | Onde as compras ficam: memória, arquivo CSV, MySQL. |
-| `lib/notas/painel/` | Servidor do painel e a página (HTML/CSS/JS num arquivo só). |
+| `lib/notas/painel/` | Painel de compras (servidor e página). Fica dentro do painel da fazenda (`lib/painel_web/`) no endereço `/compras/`. |
 | `lib/cli/menu_notas.dart` | O menu de notas no terminal. |
 | `test/notas/`, `test/cli/menu_notas_test.dart` | Testes (rodam sem banco). |
 

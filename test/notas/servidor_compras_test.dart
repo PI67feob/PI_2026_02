@@ -2,19 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:caderno_fazenda/notas/compras_repository.dart';
-import 'package:caderno_fazenda/notas/painel/servidor_painel.dart';
+import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
 import 'package:test/test.dart';
 
 void main() {
   late ComprasRepositoryMemoria compras;
-  late ServidorPainel painel;
+  late ServidorCompras painel;
   final csv = File('test/notas/arquivos/planilha_exemplo.csv')
       .readAsStringSync();
   final xml = File('test/notas/arquivos/nota_exemplo.xml').readAsStringSync();
 
   setUp(() {
     compras = ComprasRepositoryMemoria();
-    painel = ServidorPainel(compras, agora: () => DateTime(2026, 12, 11));
+    painel = ServidorCompras(compras, agora: () => DateTime(2026, 12, 11));
   });
 
   Future<dynamic> get(String caminho, [Map<String, String> p = const {}]) =>

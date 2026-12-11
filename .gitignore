@@ -5,6 +5,9 @@
 # Segredos — nunca versionar
 .env
 .env.local
+.env.*
+!.env.example
+*.config.local
 
 # Scripts SQL com senha real (ex.: banco/roles.local.sql, cópia do roles.sql)
 *.local.sql

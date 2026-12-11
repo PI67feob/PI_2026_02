@@ -29,7 +29,7 @@ O que o código já faz:
 5. **Controla as compras e notas fiscais** (a planilha "Nf 2026"): importa o XML da NF-e,
    traz e devolve a planilha em CSV, acha erros (linhas repetidas, datas trocadas) e
    responde consultas de gastos por período, tipo, loja, produto e histórico de preço.
-   Tem painel no navegador (`dart run bin/painel.dart`). Detalhes em
+   Fica na aba "Compras e Notas" do painel (`dart run bin/painel.dart`). Detalhes em
    [`docs/notas_fiscais/LEIA-ME.md`](docs/notas_fiscais/LEIA-ME.md).
 
 ---

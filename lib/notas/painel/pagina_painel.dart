@@ -52,6 +52,8 @@ header.topo {
 }
 .linha-topo { display: flex; flex-wrap: wrap; gap: .75rem 2rem; align-items: end; justify-content: space-between; }
 h1 { font-size: 1.6rem; margin: 0; line-height: 1.2; }
+.voltar { margin: 0 0 .25rem; font-size: .95rem; }
+.voltar a { display: inline-block; min-height: 44px; padding: .6rem 0; }
 .origem { color: var(--tinta2); font-size: .95rem; margin: .15rem 0 0; }
 .periodo { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .periodo label { font-weight: 700; }
@@ -158,6 +160,7 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 <header class="topo">
   <div class="linha-topo">
     <div>
+      <p class="voltar" id="voltar" hidden><a href="/">‹ Voltar ao painel da fazenda</a></p>
       <h1>Compras da fazenda</h1>
       <p class="origem" id="origem">Carregando…</p>
     </div>
@@ -222,7 +225,7 @@ function periodo() {
 async function api(caminho, extra = {}, corpo) {
   const p = new URLSearchParams({ ...periodo(), ...extra });
   for (const [k, v] of [...p]) if (!v) p.delete(k);
-  const r = await fetch(caminho + '?' + p, corpo === undefined ? {} : { method: 'POST', body: corpo });
+  const r = await fetch(caminho.replace(/^\//, '') + '?' + p, corpo === undefined ? {} : { method: 'POST', body: corpo });
   const j = await r.json();
   if (!r.ok) throw new Error(j.erro || 'Erro ' + r.status);
   return j;
@@ -418,7 +421,7 @@ const abas = {
       <section class="bloco">
         <h3>3. Levar de volta para a planilha</h3>
         <p class="ajuda">Baixa todas as compras no formato da planilha. No Google Sheets, importe numa cópia da planilha e confira antes de trocar a oficial.</p>
-        <a href="/api/exportar.csv" download><button type="button">Baixar CSV para a planilha</button></a>
+        <a href="api/exportar.csv" download><button type="button">Baixar CSV para a planilha</button></a>
       </section>`);
     $('#xml').onchange = async e => {
       const arquivos = await Promise.all([...e.target.files].map(async f => ({ nome: f.name, conteudo: await lerTexto(f) })));
@@ -536,6 +539,7 @@ async function abrir() {
 $('#periodo').onchange = () => { $('#datas').classList.toggle('aberto', $('#periodo').value === 'datas'); if ($('#periodo').value !== 'datas') abrir(); };
 $('#inicio').onchange = $('#fim').onchange = () => { if ($('#inicio').value && $('#fim').value) abrir(); };
 addEventListener('hashchange', abrir);
+if (location.pathname.startsWith('/compras')) $('#voltar').hidden = false;
 carregarOrigem();
 abrir();
 </script>

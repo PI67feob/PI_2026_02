@@ -16,24 +16,35 @@ import 'package:caderno_fazenda/notas/planilha_csv.dart';
 /// Só escuta no próprio computador (127.0.0.1): ninguém da rede acessa. Toda
 /// conta é feita aqui, pelas mesmas funções do menu do terminal
 /// (`consultas_compras.dart`, `nfe_xml.dart`...): a página só desenha.
-class ServidorPainel {
+class ServidorCompras {
   final ComprasRepository compras;
   final DateTime Function() agora;
 
-  ServidorPainel(this.compras, {DateTime Function()? agora})
+  ServidorCompras(this.compras, {DateTime Function()? agora})
     : agora = agora ?? DateTime.now;
 
   /// Abre o servidor na [porta] e devolve o [HttpServer] já escutando.
   Future<HttpServer> iniciar({int porta = 8080}) async {
     final servidor = await HttpServer.bind(InternetAddress.loopbackIPv4, porta);
-    servidor.listen(_atender);
+    servidor.listen(atender);
     return servidor;
   }
 
-  Future<void> _atender(HttpRequest pedido) async {
+  /// Atende um pedido HTTP. Com [prefixo] (ex.: `/compras`), o painel de
+  /// compras funciona dentro de outro servidor, no endereço `/compras/`.
+  Future<void> atender(HttpRequest pedido, {String prefixo = ''}) async {
     final resposta = pedido.response;
     try {
-      final caminho = pedido.uri.path;
+      var caminho = pedido.uri.path;
+      if (prefixo.isNotEmpty && caminho == prefixo) {
+        // Sem a barra no fim, os endereços relativos da página quebrariam.
+        resposta.statusCode = HttpStatus.movedPermanently;
+        resposta.headers.set(HttpHeaders.locationHeader, '$prefixo/');
+        return;
+      }
+      if (caminho.startsWith(prefixo)) {
+        caminho = caminho.substring(prefixo.length);
+      }
       if (pedido.method == 'GET' &&
           (caminho == '/' || caminho == '/index.html')) {
         resposta.headers.contentType = ContentType.html;

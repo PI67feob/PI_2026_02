@@ -197,11 +197,26 @@ class AplicadorRepositoryMemoria extends RepositoryMemoria<Aplicador>
   }
 }
 
-/// Operações na memória.
+/// Operações na memória. Não aceita duas operações com a mesma descrição.
 class OperacaoRepositoryMemoria extends RepositoryMemoria<Operacao>
     implements OperacaoRepository {
   /// Cria um repositório de operações vazio.
   OperacaoRepositoryMemoria() : super('operação');
+
+  @override
+  void conferirRestricoes(Operacao entidade) {
+    for (final existente in _ordenados()) {
+      if (existente.mesmoRegistro(entidade)) {
+        continue;
+      }
+      if (_mesmoTexto(existente.descricao, entidade.descricao)) {
+        throw PersistenciaException(
+          'salvar operação',
+          causa: 'UNIQUE (nome): operação repetida',
+        );
+      }
+    }
+  }
 
   @override
   Future<Operacao?> buscarPorDescricao(String descricao) async {

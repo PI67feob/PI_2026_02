@@ -77,8 +77,14 @@ class ManutencaoService {
         'já existe a área "${outra.nome}"',
       );
     }
+    final nomeAnterior = area.nome;
     area.nome = conferida.nome;
-    return _areas.salvar(area);
+    try {
+      return await _areas.salvar(area);
+    } catch (_) {
+      area.nome = nomeAnterior;
+      rethrow;
+    }
   }
 
   /// Corrige o nome, o tipo e a marca de um insumo (a [marca] vazia tira a
@@ -105,10 +111,20 @@ class ManutencaoService {
         );
       }
     }
+    final nomeAnterior = insumo.nome;
+    final tipoAnterior = insumo.tipo;
+    final marcaAnterior = insumo.marca;
     insumo.nome = conferido.nome;
     insumo.tipo = conferido.tipo;
     insumo.marca = conferido.marca;
-    return _insumos.salvar(insumo);
+    try {
+      return await _insumos.salvar(insumo);
+    } catch (_) {
+      insumo.nome = nomeAnterior;
+      insumo.tipo = tipoAnterior;
+      insumo.marca = marcaAnterior;
+      rethrow;
+    }
   }
 
   /// Corrige o modelo e as capacidades de um aplicador. O tipo (trator, drone
@@ -131,10 +147,20 @@ class ManutencaoService {
       capacidadeMaximaL: capacidadeMaximaL,
       capacidadeMaximaKg: capacidadeMaximaKg,
     );
+    final modeloAnterior = aplicador.modelo;
+    final litrosAnterior = aplicador.capacidadeMaximaL;
+    final kgAnterior = aplicador.capacidadeMaximaKg;
     aplicador.modelo = conferido.modelo;
     aplicador.capacidadeMaximaL = conferido.capacidadeMaximaL;
     aplicador.capacidadeMaximaKg = conferido.capacidadeMaximaKg;
-    return _aplicadores.salvar(aplicador);
+    try {
+      return await _aplicadores.salvar(aplicador);
+    } catch (_) {
+      aplicador.modelo = modeloAnterior;
+      aplicador.capacidadeMaximaL = litrosAnterior;
+      aplicador.capacidadeMaximaKg = kgAnterior;
+      rethrow;
+    }
   }
 
   /// Troca a descrição de uma operação.
@@ -152,8 +178,14 @@ class ManutencaoService {
         'já existe a operação "${outra.descricao}"',
       );
     }
+    final descricaoAnterior = operacao.descricao;
     operacao.descricao = conferida.descricao;
-    return _operacoes.salvar(operacao);
+    try {
+      return await _operacoes.salvar(operacao);
+    } catch (_) {
+      operacao.descricao = descricaoAnterior;
+      rethrow;
+    }
   }
 
   /// Corrige a data, a observação, a chuva, o motivo de reaplicação e as doses
@@ -196,6 +228,14 @@ class ManutencaoService {
     }
     // As horas são o único valor que pode ser recusado aqui, então vêm
     // primeiro: se forem inválidas, nada mais é alterado.
+    final horasAnteriores = aplicacao.horasAteChuva;
+    final dataAnterior = aplicacao.data;
+    final observacaoAnterior = aplicacao.observacao;
+    final motivoAnterior = aplicacao.motivoReaplicacao;
+    final dosesAnteriores = [
+      for (final (item, _) in mudancas) (item, item.doseRealizada),
+    ];
+
     aplicacao.horasAteChuva = horasAteChuva;
     aplicacao.data = data;
     aplicacao.observacao = observacao;
@@ -203,7 +243,22 @@ class ManutencaoService {
     for (final (item, dose) in mudancas) {
       item.registrarDoseRealizada(dose);
     }
-    return _aplicacoes.salvar(aplicacao);
+    try {
+      return await _aplicacoes.salvar(aplicacao);
+    } catch (_) {
+      aplicacao.horasAteChuva = horasAnteriores;
+      aplicacao.data = dataAnterior;
+      aplicacao.observacao = observacaoAnterior;
+      aplicacao.motivoReaplicacao = motivoAnterior;
+      for (final (item, doseAnterior) in dosesAnteriores) {
+        if (doseAnterior == null) {
+          item.limparDoseRealizada();
+        } else {
+          item.registrarDoseRealizada(doseAnterior);
+        }
+      }
+      rethrow;
+    }
   }
 
   // ---------------------------------------------------------------------

@@ -76,9 +76,17 @@ class TalhaoService {
         motivo: 'já existe nesta área',
       );
     }
+    final nomeAnterior = talhao.nome;
+    final hectaresAnteriores = talhao.hectares;
     talhao.nome = conferido.nome;
     talhao.hectares = conferido.hectares;
-    return _talhoes.salvar(talhao);
+    try {
+      return await _talhoes.salvar(talhao);
+    } catch (_) {
+      talhao.nome = nomeAnterior;
+      talhao.hectares = hectaresAnteriores;
+      rethrow;
+    }
   }
 
   /// Corrige o tamanho de um talhão. Lança [TalhaoInvalidoException] se os

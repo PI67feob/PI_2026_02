@@ -1,3 +1,5 @@
+import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
+
 /// Uma dose aplicada numa área, pronta para ser somada.
 ///
 /// A dose já está na base do banco (`L/ha` ou `kg/ha`), e a [unidade] diz qual.
@@ -75,8 +77,22 @@ class TotaisDesperdicio {
 Map<String, TotaisDesperdicio> totalizarPorUnidade(List<DoseNaArea> doses) {
   final porUnidade = <String, List<DoseNaArea>>{};
   for (final dose in doses) {
-    if (dose.doseRealizada == null) {
+    if (!dose.areaHa.isFinite || dose.areaHa < 0) {
+      throw DesperdicioException('A area nao pode ser negativa ou invalida.');
+    }
+    if (!dose.dosePrevista.isFinite || dose.dosePrevista < 0) {
+      throw DesperdicioException(
+        'A dose prevista nao pode ser negativa ou invalida.',
+      );
+    }
+    final realizada = dose.doseRealizada;
+    if (realizada == null) {
       continue;
+    }
+    if (!realizada.isFinite || realizada < 0) {
+      throw DesperdicioException(
+        'A dose realizada nao pode ser negativa ou invalida.',
+      );
     }
     porUnidade.putIfAbsent(dose.unidade, () => []).add(dose);
   }
@@ -93,12 +109,11 @@ TotaisDesperdicio _somar(String unidade, List<DoseNaArea> doses) {
   var realizado = 0.0;
   var desperdicado = 0.0;
   for (final dose in doses) {
-    final quantidadePrevista = dose.areaHa * dose.dosePrevista;
-    final quantidadeRealizada = dose.areaHa * (dose.doseRealizada ?? 0);
-    previsto += quantidadePrevista;
-    realizado += quantidadeRealizada;
-    if (quantidadeRealizada > quantidadePrevista) {
-      desperdicado += quantidadeRealizada - quantidadePrevista;
+    final doseRealizada = dose.doseRealizada ?? 0;
+    previsto += dose.areaHa * dose.dosePrevista;
+    realizado += dose.areaHa * doseRealizada;
+    if (doseRealizada > dose.dosePrevista) {
+      desperdicado += dose.areaHa * (doseRealizada - dose.dosePrevista);
     }
   }
   return TotaisDesperdicio(

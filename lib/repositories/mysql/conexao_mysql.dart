@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
@@ -7,10 +8,10 @@ import 'package:mysql_client_plus/mysql_client_plus.dart';
 
 /// Conexão com o MySQL (AWS RDS) compartilhada pelos repositórios MySQL.
 ///
-/// Abre a conexão com TLS, conferindo o certificado do servidor contra o
-/// `global-bundle.pem` (a lista pública de certificados da AWS). Os dados de
-/// acesso vêm de [ConfiguracaoBanco], que lê só variáveis de ambiente: nenhuma
-/// senha fica escrita no código.
+/// Abre a conexão com TLS por padrão, conferindo o certificado do servidor
+/// contra o `global-bundle.pem` (a lista pública de certificados da AWS). Os
+/// dados de acesso vêm de [ConfiguracaoBanco], que lê variáveis de ambiente ou
+/// um arquivo `.env` fora do Git: nenhuma senha fica escrita no código.
 ///
 /// Todo erro do driver vira [PersistenciaException]. O erro técnico original
 /// fica em `causa`, para depuração, e não aparece na mensagem.
@@ -25,28 +26,64 @@ class ConexaoMysql {
 
   /// Abre a conexão com o banco descrito em [config].
   ///
-  /// O [certificado] é o arquivo PEM com as autoridades certificadoras da AWS.
-  /// Lança [PersistenciaException] se o arquivo não existir, se o servidor não
-  /// responder (IP não liberado no security group, por exemplo) ou se o
-  /// usuário/senha forem recusados.
+  /// Quando `config.usarTls` é verdadeiro, exige o arquivo de [certificado]
+  /// (ou `config.certificadoTls`). Lança [PersistenciaException] se o arquivo
+  /// não existir, se o servidor não responder dentro do tempo limite (AWS RDS
+  /// desconectado ou IP não liberado) ou se o usuário/senha forem recusados.
   static Future<ConexaoMysql> abrir(
     ConfiguracaoBanco config, {
-    String certificado = certificadoPadrao,
+    String? certificado,
+    Duration? timeout,
   }) async {
+    final prazo = timeout ?? config.timeoutConexao;
+    final caminhoCertificado = certificado ?? config.certificadoTls;
+    MySQLConnection? conexaoPendente;
+
     try {
-      final contexto = SecurityContext()..setTrustedCertificates(certificado);
+      SecurityContext? contexto;
+      if (config.usarTls) {
+        final arquivoCert = File(caminhoCertificado);
+        if (!arquivoCert.existsSync()) {
+          throw PersistenciaException(
+            'conectar ao banco',
+            causa:
+                'Certificado TLS "$caminhoCertificado" não encontrado na raiz '
+                'do projeto.',
+          );
+        }
+        contexto = SecurityContext()
+          ..setTrustedCertificates(caminhoCertificado);
+      }
+
       final conexao = await MySQLConnection.createConnection(
         host: config.host,
         port: config.porta,
         userName: config.usuario,
         password: config.senha,
         databaseName: config.nomeBanco,
+        secure: config.usarTls,
         securityContext: contexto,
-      );
-      await conexao.connect();
+      ).timeout(prazo);
+
+      conexaoPendente = conexao;
+      await conexao.connect().timeout(prazo);
       return ConexaoMysql._(conexao);
+    } on PersistenciaException {
+      await _fecharSilencioso(conexaoPendente);
+      rethrow;
     } catch (erro) {
+      await _fecharSilencioso(conexaoPendente);
       throw PersistenciaException('conectar ao banco', causa: erro);
+    }
+  }
+
+  /// Verifica rapidamente se a conexão com o servidor ainda responde.
+  Future<bool> testar({Duration timeout = const Duration(seconds: 4)}) async {
+    try {
+      await _conexao.execute('SELECT 1').timeout(timeout);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -75,6 +112,17 @@ class ConexaoMysql {
       await _conexao.close();
     } catch (erro) {
       throw PersistenciaException('fechar a conexão', causa: erro);
+    }
+  }
+
+  static Future<void> _fecharSilencioso(MySQLConnection? conexao) async {
+    if (conexao == null) {
+      return;
+    }
+    try {
+      await conexao.close();
+    } catch (_) {
+      // Ignora falha ao fechar conexão parcialmente aberta.
     }
   }
 }

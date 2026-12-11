@@ -121,7 +121,7 @@ void main() {
   test('pelo Caderno: liga as compras de insumo ao cadastro', () async {
     final repos = Repositorios.memoria();
     final terminal = TerminalSimulado([
-      '10',
+      '12', // Notas fiscais e compras
       '4',
       _csv,
       '',

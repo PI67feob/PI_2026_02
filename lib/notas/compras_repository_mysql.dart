@@ -128,3 +128,15 @@ class ComprasRepositoryMysql implements ComprasRepository {
     );
   }
 }
+
+/// Onde guardar as compras conforme a conexão: no MySQL quando ele está
+/// conectado; senão no arquivo CSV ([arquivoPadraoDeCompras]), para as
+/// compras não sumirem mesmo com o banco fora do ar.
+ComprasRepository escolherRepositorioDeCompras(
+  ConexaoMysql? conexao, {
+  String arquivo = arquivoPadraoDeCompras,
+}) {
+  return conexao == null
+      ? ComprasRepositoryArquivo(arquivo)
+      : ComprasRepositoryMysql(conexao);
+}
