@@ -10,6 +10,14 @@ class AvaliacaoInsumo {
   /// Quantidade de produto prevista: dose prevista x área (L ou kg).
   final double quantidadePrevista;
 
+  /// Quantidade de produto realmente aplicada (L ou kg); nula se a dose
+  /// realizada não foi informada.
+  final double? quantidadeRealizada;
+
+  /// Quantidade desperdiçada (excesso positivo em L ou kg); nula se a dose
+  /// realizada não foi informada.
+  final double? quantidadeDesperdicada;
+
   /// Quantidade a comprar: a prevista vezes o fator de compra.
   final double quantidadeAComprar;
 
@@ -24,6 +32,8 @@ class AvaliacaoInsumo {
     required this.item,
     required this.quantidadePrevista,
     required this.quantidadeAComprar,
+    this.quantidadeRealizada,
+    this.quantidadeDesperdicada,
     this.percentualDesperdicio,
     this.statusSobredose,
   });

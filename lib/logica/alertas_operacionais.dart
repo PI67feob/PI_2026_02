@@ -139,7 +139,18 @@ ResultadoCapacidade avaliarCapacidade(double volume, double capacidade) {
   if (!capacidade.isFinite || capacidade <= 0) {
     return ResultadoCapacidade.entradaInvalida;
   }
-  if (volume > capacidade) {
+  if (volume == 0) {
+    return ResultadoCapacidade.dentroDaCapacidade;
+  }
+  // Mesma precisão de 9 casas usada em viagensNecessarias: evita que ruído de
+  // ponto flutuante (ex.: 0.1 + 0.2 contra 0.3) diga que excedeu quando só
+  // precisa de 1 viagem.
+  final razaoBruta = volume / capacidade;
+  if (!razaoBruta.isFinite) {
+    return ResultadoCapacidade.excedeu;
+  }
+  final razao = double.parse(razaoBruta.toStringAsFixed(9));
+  if (razao > 1) {
     return ResultadoCapacidade.excedeu;
   }
   return ResultadoCapacidade.dentroDaCapacidade;

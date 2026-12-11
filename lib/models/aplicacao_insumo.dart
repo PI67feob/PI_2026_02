@@ -50,4 +50,10 @@ class AplicacaoInsumo {
     }
     _doseRealizada = dose;
   }
+
+  /// Remove a dose realizada informada (usado para restaurar o estado anterior
+  /// em caso de falha de persistência).
+  void limparDoseRealizada() {
+    _doseRealizada = null;
+  }
 }

@@ -35,11 +35,15 @@ class DensidadeNecessariaException extends CaldaException {
 /// - Lanca [CaldaException] se [areaHa] for negativa.
 /// - Lanca [CaldaException] se [taxaLitrosPorHa] for menor ou igual a zero.
 double volumeCalda(double areaHa, double taxaLitrosPorHa) {
+  if (!areaHa.isFinite) {
+    throw CaldaException('A area deve ser um numero valido.');
+  }
+
   if (areaHa < 0) {
     throw CaldaException('A area nao pode ser negativa.');
   }
 
-  if (taxaLitrosPorHa <= 0) {
+  if (!taxaLitrosPorHa.isFinite || taxaLitrosPorHa <= 0) {
     throw CaldaException('A taxa de aplicacao deve ser maior que zero.');
   }
 
@@ -58,8 +62,16 @@ double volumeCalda(double areaHa, double taxaLitrosPorHa) {
 /// Erros:
 /// - Lanca [CaldaException] se [areaHa] ou [dosePorHa] forem negativas.
 double quantidadeProdutoPorHa(double areaHa, double dosePorHa) {
+  if (!areaHa.isFinite) {
+    throw CaldaException('A area deve ser um numero valido.');
+  }
+
   if (areaHa < 0) {
     throw CaldaException('A area nao pode ser negativa.');
+  }
+
+  if (!dosePorHa.isFinite) {
+    throw CaldaException('A dose deve ser um numero valido.');
   }
 
   if (dosePorHa < 0) {
@@ -89,8 +101,16 @@ double quantidadeProdutoPor1000L(
   double volumeLitros,
   double dosePor1000Litros,
 ) {
+  if (!volumeLitros.isFinite) {
+    throw CaldaException('O volume de calda deve ser um numero valido.');
+  }
+
   if (volumeLitros < 0) {
     throw CaldaException('O volume de calda nao pode ser negativo.');
+  }
+
+  if (!dosePor1000Litros.isFinite) {
+    throw CaldaException('A dose deve ser um numero valido.');
   }
 
   if (dosePor1000Litros < 0) {
@@ -128,11 +148,15 @@ double quantidadeProdutoPor1000L(
 /// - Lanca [DensidadeNecessariaException] para unidade de massa.
 /// - Lanca [UnidadeDesconhecidaException] para unidade nao reconhecida.
 double normalizarDose(double dose, String unidadeDose, double taxaLitrosPorHa) {
+  if (!dose.isFinite) {
+    throw CaldaException('A dose deve ser um numero valido.');
+  }
+
   if (dose < 0) {
     throw CaldaException('A dose nao pode ser negativa.');
   }
 
-  if (taxaLitrosPorHa <= 0) {
+  if (!taxaLitrosPorHa.isFinite || taxaLitrosPorHa <= 0) {
     throw CaldaException('A taxa de aplicacao deve ser maior que zero.');
   }
 
@@ -180,6 +204,10 @@ double converterUnidade(
   String unidadeOrigem,
   String unidadeDestino,
 ) {
+  if (!valor.isFinite) {
+    throw CaldaException('O valor deve ser um numero valido.');
+  }
+
   if (valor < 0) {
     throw CaldaException('O valor nao pode ser negativo.');
   }
@@ -267,6 +295,10 @@ double converterUnidade(
 /// - Lanca [DensidadeNecessariaException] para unidade de volume.
 /// - Lanca [UnidadeDesconhecidaException] para unidade nao reconhecida.
 double normalizarDoseMassa(double dose, String unidadeDose) {
+  if (!dose.isFinite) {
+    throw CaldaException('A dose deve ser um numero valido.');
+  }
+
   if (dose < 0) {
     throw CaldaException('A dose nao pode ser negativa.');
   }

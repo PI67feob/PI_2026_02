@@ -39,8 +39,16 @@ const double fatorCompraPadrao = 0.95;
 /// - Lanca [DesperdicioException] se [dosePrevista] ou [doseRealizada]
 ///   forem negativas.
 double desvioDose(double dosePrevista, double doseRealizada) {
+  if (!dosePrevista.isFinite) {
+    throw DesperdicioException('A dose prevista deve ser um numero valido.');
+  }
+
   if (dosePrevista < 0) {
     throw DesperdicioException('A dose prevista nao pode ser negativa.');
+  }
+
+  if (!doseRealizada.isFinite) {
+    throw DesperdicioException('A dose realizada deve ser um numero valido.');
   }
 
   if (doseRealizada < 0) {
@@ -80,7 +88,7 @@ double desvioDose(double dosePrevista, double doseRealizada) {
 ///   porque a divisao pelo previsto nao tem sentido.
 /// - Lanca [DesperdicioException] se [doseRealizada] for negativa.
 double percentualDesperdicio(double dosePrevista, double doseRealizada) {
-  if (dosePrevista <= 0) {
+  if (!dosePrevista.isFinite || dosePrevista <= 0) {
     throw DesperdicioException(
       'A dose prevista deve ser maior que zero para calcular o percentual.',
     );
@@ -118,13 +126,42 @@ double quantidadeAComprar(
   double quantidadeCalculada, {
   double fator = fatorCompraPadrao,
 }) {
+  if (!quantidadeCalculada.isFinite) {
+    throw DesperdicioException(
+      'A quantidade calculada deve ser um numero valido.',
+    );
+  }
+
   if (quantidadeCalculada < 0) {
     throw DesperdicioException('A quantidade calculada nao pode ser negativa.');
   }
 
-  if (fator <= 0) {
+  if (!fator.isFinite || fator <= 0) {
     throw DesperdicioException('O fator de compra deve ser maior que zero.');
   }
 
   return quantidadeCalculada * fator;
+}
+
+/// Funcao 4 - calcula o volume ou massa desperdicada em uma area (ha).
+///
+/// Multiplica a [areaHa] pelo excesso positivo entre [doseRealizada] e
+/// [dosePrevista], evitando o erro de ponto flutuante de multiplicar cada
+/// dose separadamente antes de subtrair. Quando [doseRealizada] e menor ou
+/// igual a [dosePrevista], retorna `0.0`.
+double quantidadeDesperdicadaNaArea(
+  double areaHa,
+  double dosePrevista,
+  double doseRealizada,
+) {
+  if (!areaHa.isFinite || areaHa < 0) {
+    throw DesperdicioException('A area nao pode ser negativa ou invalida.');
+  }
+
+  final desvio = desvioDose(dosePrevista, doseRealizada);
+  if (desvio <= 0) {
+    return 0;
+  }
+
+  return areaHa * desvio;
 }
