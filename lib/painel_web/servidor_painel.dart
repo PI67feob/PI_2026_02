@@ -420,8 +420,7 @@ class ServidorPainel {
 
   Future<Map<String, List<String>>> _lerFormulario(HttpRequest req) async {
     final corpo = await utf8.decoder.bind(req).join();
-    return Uri.splitQueryString(corpo).map((k, v) => MapEntry(k, [v]))
-      ..addAll(_agruparMultiValores(corpo));
+    return _agruparMultiValores(corpo);
   }
 
   Map<String, List<String>> _agruparMultiValores(String corpo) {
