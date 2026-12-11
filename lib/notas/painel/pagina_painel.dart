@@ -30,7 +30,7 @@ ${renderizarCabecalhoCarbon(abaAtiva: 'compras')}
       <p class="cc-page-header__eyebrow">Caderno de Campo · Compras e Notas Fiscais</p>
       <h1 class="cc-page-header__title">Compras da fazenda</h1>
       <p class="cc-page-header__subtitle">
-        <span class="cds--tag cds--tag--cool-gray" style="max-width:100%">
+        <span class="cds--tag cds--tag--cool-gray cc-tag-full">
           <span class="cds--tag__label" id="origem">Carregando…</span>
         </span>
       </p>

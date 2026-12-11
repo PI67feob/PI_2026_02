@@ -1002,3 +1002,23 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
     justify-content: space-between;
   }
 }
+
+[hidden],
+.cc-mobile-menu[hidden],
+.cc-mobile-backdrop[hidden] {
+  display: none !important;
+}
+
+.cds--tag.cc-tag-full {
+  max-inline-size: 100%;
+  height: auto;
+  min-height: 1.75rem;
+  padding-block: 0.125rem;
+}
+
+.cds--tag.cc-tag-full .cds--tag__label {
+  max-inline-size: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}

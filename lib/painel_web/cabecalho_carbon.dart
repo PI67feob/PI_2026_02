@@ -46,7 +46,7 @@ String renderizarCabecalhoCarbon({
     </svg>
   </button>
   <a class="cds--header__name" href="/">
-    <span class="cds--header__name--prefix">FEOB</span>&nbsp;Caderno de Campo
+    Caderno de Campo
   </a>
   <nav class="cds--header__nav" aria-label="Navegação principal">
     <ul class="cds--header__menu-bar" role="menubar">

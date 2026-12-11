@@ -106,7 +106,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       <p class="cc-page-header__subtitle">${_esc(infoAba.subtitulo)}</p>
     </div>
     <div class="cc-page-header__meta">
-      <span class="cds--tag cds--tag--blue">
+      <span class="cds--tag cds--tag--blue cc-tag-full">
         <span class="cds--tag__label">Origem dos dados: ${_esc(dados.repositoriosDescricao)}</span>
       </span>
     </div>
@@ -203,7 +203,7 @@ extension on DadosTelaPainel {
 ({String titulo, String subtitulo}) _cabecalhoDaAba(String aba) {
   return switch (aba) {
     'estoque' => (
-      titulo: '2. Estoque (Galpão)',
+      titulo: 'Estoque no Galpão',
       subtitulo:
           'Acompanhe o saldo físico de cada produto no galpão, veja alertas de '
           'reposição e anote novas entradas.',
@@ -233,10 +233,10 @@ extension on DadosTelaPainel {
           'de registrar as aplicações.',
     ),
     _ => (
-      titulo: '1. Nova Aplicação',
+      titulo: 'Nova Aplicação',
       subtitulo:
           'Anote em 3 passos simples o que foi aplicado nos talhões; o consumo '
-          'é abatido automaticamente de 2. Estoque (Galpão).',
+          'é abatido automaticamente do Estoque no Galpão.',
     ),
   };
 }
@@ -251,7 +251,7 @@ void _escreverNotificacaoCarbon(
 }) {
   final role = isAlert ? 'alert' : 'status';
   buffer.writeln('''
-  <div class="cds--inline-notification cds--inline-notification--$variante cc-notification-full" role="$role">
+  <div class="cds--inline-notification cds--inline-notification--low-contrast cds--inline-notification--$variante cc-notification-full" role="$role">
     <div class="cds--inline-notification__details">
       $icone
       <div class="cds--inline-notification__text-wrapper">
