@@ -33,7 +33,11 @@ class Talhao extends Entidade {
   String get nome => _nome;
 
   set nome(String valor) {
-    _nome = textoObrigatorio(valor, 'nome do talhão');
+    _nome = dentroDoLimite(
+      textoObrigatorio(valor, 'nome do talhão'),
+      'nome do talhão',
+      100,
+    )!;
   }
 
   /// Tamanho do talhão em hectares; sempre maior que zero.

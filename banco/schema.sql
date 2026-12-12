@@ -13,6 +13,10 @@
 -- Tire essa linha quando o banco tiver dados que importam.
 -- ============================================================
 
+-- Acentos certos mesmo se o cliente estiver em latin1 (ex.: terminal do
+-- mysql num Linux sem locale UTF-8): sem isto, "galão" vira "galÃ£o".
+SET NAMES utf8mb4;
+
 DROP DATABASE IF EXISTS caderno_fazenda;
 
 CREATE DATABASE caderno_fazenda

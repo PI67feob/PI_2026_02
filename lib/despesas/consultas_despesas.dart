@@ -282,7 +282,10 @@ enum TipoProblemaDespesa {
   contaForaDoCadastro('Conta que não está no cadastro'),
   contaRepetida('Conta lançada duas vezes no mesmo mês'),
   pagoAMais('Pagamentos maiores que o valor da conta'),
-  chequeParado('Cheque há mais de $diasChequeMuitoTempo dias sem desconto');
+  chequeParado('Cheque há mais de $diasChequeMuitoTempo dias sem desconto'),
+  dataNoFuturo(
+    'Pagamento com data mais de $diasNoFuturoMaximoPagamento dias à frente',
+  );
 
   final String titulo;
 
@@ -303,6 +306,16 @@ String _descreverPagamento(Pagamento p) {
   return '$cheque${p.chave}, ${reais(p.valor)}, $data';
 }
 
+/// Um pagamento com data mais longe que isso no futuro é quase sempre ano
+/// digitado errado (2062 em vez de 2026). Pré-datado de até um ano passa.
+const int diasNoFuturoMaximoPagamento = 365;
+
+/// "000123" e "123" são o mesmo cheque: compara sem os zeros da esquerda.
+String numeroDoChequeSemZeros(String numero) {
+  final sem = numero.trim().replaceFirst(RegExp(r'^0+'), '');
+  return sem.isEmpty ? '0' : sem;
+}
+
 /// Procura os erros que o chat de planilhas mandava perguntar antes de lançar:
 /// número de cheque repetido, conta fora do cadastro, data faltando...
 List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
@@ -318,7 +331,7 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
       if (numero.isEmpty) {
         achou(TipoProblemaDespesa.chequeSemNumero, _descreverPagamento(p));
       } else {
-        porNumero.putIfAbsent(numero, () => []).add(p);
+        porNumero.putIfAbsent(numeroDoChequeSemZeros(numero), () => []).add(p);
       }
       if (p.data != null &&
           p.dataDesconto != null &&
@@ -337,6 +350,8 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
     }
     if (p.data == null) {
       achou(TipoProblemaDespesa.semData, _descreverPagamento(p));
+    } else if (diasEntre(hoje, p.data!) > diasNoFuturoMaximoPagamento) {
+      achou(TipoProblemaDespesa.dataNoFuturo, _descreverPagamento(p));
     }
     if (dados.contaDoMes(p.conta, p.mesDaConta) == null) {
       achou(TipoProblemaDespesa.semContaDoMes, _descreverPagamento(p));

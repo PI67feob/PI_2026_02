@@ -310,11 +310,17 @@ class MenuCaderno {
     if (hectares == null) {
       return;
     }
-    final talhao = await _talhaoService.cadastrar(
-      areaId: area.id!,
-      nome: nome,
-      hectares: hectares,
+    final talhao = await _ui.comConfirmacao(
+      (confirmado) => _talhaoService.cadastrar(
+        areaId: area.id!,
+        nome: nome,
+        hectares: hectares,
+        confirmado: confirmado,
+      ),
     );
+    if (talhao == null) {
+      return;
+    }
     _repositorios.auditoria.registrar(
       tabela: 'talhao',
       chaveRegistro: '${talhao.id}',
@@ -562,17 +568,23 @@ class MenuCaderno {
       return;
     }
 
-    final resultado = await _aplicacaoService.registrar(
-      data: data,
-      operacaoId: operacao.id!,
-      aplicadorId: aplicador.id!,
-      talhaoIds: talhaoIds,
-      doses: doses,
-      taxaLitrosPorHa: taxa,
-      horasAteChuva: horas,
-      motivoReaplicacao: motivo,
-      observacao: observacao,
+    final resultado = await _ui.comConfirmacao(
+      (confirmado) => _aplicacaoService.registrar(
+        data: data,
+        operacaoId: operacao.id!,
+        aplicadorId: aplicador.id!,
+        talhaoIds: talhaoIds,
+        doses: doses,
+        taxaLitrosPorHa: taxa,
+        horasAteChuva: horas,
+        motivoReaplicacao: motivo,
+        observacao: observacao,
+        confirmado: confirmado,
+      ),
     );
+    if (resultado == null) {
+      return;
+    }
     _repositorios.auditoria.registrar(
       tabela: 'aplicacao',
       chaveRegistro: '${resultado.aplicacao.id}',

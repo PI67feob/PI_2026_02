@@ -1,0 +1,103 @@
+# Testes de abuso: o que acontece quando o usuário faz de tudo
+
+Feito em 12/12/2026. São **396 testes novos**: 327 em `test/robustez/` (14
+deles contra o MySQL, com `-t mysql`; 19 marcam problemas) e 69 do registro
+pelo celular (7 marcam problemas), que ficam com o PR 34 porque usam o
+código dele. Testei valores absurdos,
+negativos, zero, enormes, vazios, só espaços, emoji, acentos, datas
+impossíveis, arquivos cortados e maliciosos, JSON torto, envio repetido,
+duplo clique e PIN chutado.
+
+**Todos corrigidos (12/12/2026, aprovado pelo joao: "Corrige todos").**
+P1 a P19 no PR 36; C1 a C7 no PR 34. Os testes que antes eram pulados com
+`skip: 'PROBLEMA Pn'` agora rodam e vigiam a correção.
+
+## Como cada um foi corrigido
+
+| # | Correção |
+|---|---|
+| P1 | No terminal, "1.500" e "1.500,50" valem mil e quinhentos (como na planilha). "2.8" continua 2,8. Número enorme é recusado. |
+| P2 | Terminal e planilha aceitam ano de 1900 a 2100. A aplicação só é gravada de 2000 até um ano à frente de hoje (regra firme, sem "gravar mesmo assim"). |
+| P3 | `lerIds` recusa 0 e negativos. |
+| P4 | Ano de 2 dígitos acima de 50 vira 19xx ("01/01/99" = 1999). |
+| P5 | `reais(NaN)` mostra "R$ —" em vez de quebrar. |
+| P6 / P9 | Limites do banco conferidos antes de gravar, com frase: observação 255 letras, nome de área/talhão/operação 100, produto 150, tipo 80, marca e modelo 100, chuva até 9.999 h. |
+| P7 / P8 / P12 | Acima de calda 1.000 L/ha, dose realizada 10× a prevista ou talhão de 500 ha, o terminal avisa e pergunta "Gravar mesmo assim?" (padrão: não). Limites em `lib/logica/limites_de_bom_senso.dart`. |
+| P10 | Aplicação igual no mesmo dia (mesma operação, talhões e produtos) pede confirmação antes de gravar de novo. |
+| P13 | Valor negativo na planilha de notas entra na lista de linhas com problema. |
+| P14 | Aspa sem par: o arquivo é relido tratando a aspa como letra, e a linha é avisada. As compras de baixo não somem. |
+| P15 | "NaN"/"Infinity" no XML viram 0; se o total ficar negativo, a linha vai sem valor e com aviso "confira na nota". |
+| P16 | Folha com funcionário repetido no mês (ou guias repetidas) é barrada antes de gravar, com a lista de quem repetiu. Nada é gravado pela metade. |
+| P18 | Cheque "123" e "000123" são o mesmo número na conferência. |
+| P19 | Pagamento com data mais de 365 dias à frente aparece na conferência. |
+
+No painel web, um valor "fora do comum" aparece como mensagem de erro (sem
+o botão de "gravar mesmo assim"): quem quiser gravar mesmo assim usa o
+terminal. O registro pelo celular (PR 34) chama o mesmo serviço ao aprovar.
+
+## O que aguentou bem
+
+- Nome com `'); DROP TABLE`, barra invertida, aspas, `%`, `:id`, emoji e
+  caractere nulo: grava e volta igual no MySQL. Sem injeção de SQL.
+- XML com "bomba de entidades" e com tentativa de ler arquivo do computador
+  (XXE): recusado ou lido sem efeito.
+- Planilha: cabeçalho fora de ordem, com outra caixa, colunas a mais ou a
+  menos, CRLF, BOM, vírgula/aspas/quebra de linha dentro do produto, 10 mil
+  linhas em menos de 1 segundo, ida e volta (salvar e trazer) sem perder nada.
+- Taxa, dose, hectares e horas de chuva zero, negativos, NaN e infinitos:
+  todos recusados com frase. Talhão, produto e operação que não existem:
+  recusados, nada gravado pela metade.
+- Despesas: três pagamentos que em ponto flutuante não somam exato, mil
+  pagamentos de 0,10, conta de valor zero, vence hoje × venceu ontem, nome da
+  conta com outra caixa e sem acento. Dias entre datas não erram com horário
+  de verão nem na virada do ano.
+- Folha: trazer o mesmo mês 3 vezes não duplica; mês antigo depois do novo
+  fica em ordem; dez/2025 e jan/2026 em anos certos.
+- Celular: sessão adulterada, cortada ou de outro usuário; JSON vazio,
+  cortado, com tipos errados ou com 5 mil níveis; mesmo envio 10 vezes;
+  5 aprovações ao mesmo tempo (cria uma aplicação só); aprovar e recusar
+  juntos.
+
+## Problemas encontrados (lista original, antes das correções)
+
+### Prioridade alta (dá número errado sem ninguém perceber)
+
+| # | O que acontece | Melhoria proposta |
+|---|---|---|
+| P1 | No terminal, quem digita **"1.500"** (mil e quinhentos, do jeito brasileiro) grava **1,5**. Vale para quantidade de entrada no galpão, dose, taxa e hectares. | Ler como na planilha (`4.000` = quatro mil) ou recusar e perguntar "1.500 é mil e quinhentos?". |
+| P10 | A mesma aplicação (mesmo dia, talhões e produtos) registrada duas vezes seguidas (duplo Enter, ou duas pessoas) é gravada duas vezes; o estoque desconta em dobro. | Avisar "já existe uma aplicação igual no dia X, gravar mesmo assim?". |
+| P13 | Na planilha de notas, um **valor negativo** (devolução, desconto) some **sem aviso**: a linha entra sem valor e o total do ano fica maior que o real. | Avisar na lista de "linhas com problema" (ou aceitar o negativo como devolução). |
+| P14 | Uma **aspa sem par** num CSV editado à mão junta todas as linhas seguintes num campo só: as compras dali para baixo somem sem aviso. | Detectar a aspa aberta no fim do arquivo e avisar a linha. |
+| P16 | Na folha, o **mesmo funcionário duas vezes no mesmo mês** é apontado na conferência, mas a gravação segue; no MySQL a importação inteira falha com erro técnico. | Barrar antes de gravar, com a lista do que repetiu (como já é feito nas despesas). |
+| C1 | **PIN de 4 números:** o bloqueio é sempre de 15 min e zera. Trocando de aparelho, dá para testar ~480 PINs por dia e achar qualquer um em até 3 semanas. E qualquer um pode bloquear o peão errando 5 vezes de propósito. | Bloqueio que dobra a cada vez (15 min, 30, 1 h...), aviso ao administrador depois de 3 bloqueios, e PIN de 6 números. |
+| C2 | **Trocar o PIN não derruba a sessão antiga**: um celular roubado continua entrando por até 30 dias. "Sair" só apaga o cookie daquele celular. | Guardar uma "versão" do usuário dentro da sessão; trocar o PIN ou desativar muda a versão e derruba todas. |
+
+### Prioridade média (erro de digitação vira dado estranho ou erro sem explicação)
+
+| # | O que acontece | Melhoria proposta |
+|---|---|---|
+| P2 / C4 | Datas como **01/01/0026** ou **2099** são aceitas na aplicação e no celular. A aplicação some da safra certa. | Aceitar só de 2000 até o ano que vem; fora disso, perguntar. |
+| C3 | No celular, **30/02/2026 vira 02/03/2026** sem aviso. | Conferir se o dia existe, como o terminal já faz. |
+| P6 / C5 / C6 / P9 | Nenhum texto ou número tem limite no programa. No MySQL, observação com mais de 255 letras, nome de área com mais de 100, produto do celular com mais de 80, quantidade acima de 9.999.999 e chuva acima de 9.999 h viram **"Erro de persistência"**, sem dizer que é o tamanho. Sem o banco, passam. | Conferir o tamanho antes de gravar, com a frase "use até 255 letras". |
+| P7 / P8 / P12 | Valores fora da realidade são gravados sem pergunta: calda de **50.000 L/ha**, dose aplicada **1.000 vezes** a prevista, talhão de **28.000 ha** (vírgula esquecida em 2,8). | Não proibir, mas pedir confirmação acima de um limite (ex.: calda > 1.000 L/ha, dose > 10× a prevista, talhão > 500 ha). |
+| P15 | Um XML de nota com o texto "NaN" ou "Infinity" num valor passa para a prévia, e a tela de reais quebra (ver P5). | Tratar esses textos como "número inválido" = 0, com aviso. |
+
+### Prioridade baixa
+
+| # | O que acontece | Melhoria proposta |
+|---|---|---|
+| P3 | `lerIds` aceita "-1" e "0" (depois vira "não existe"). | Recusar já na leitura. |
+| P4 | Na planilha, "01/01/99" vira 2099. | Ano de 2 dígitos acima de 50 = 19xx, ou recusar. |
+| P5 | `reais(NaN)` derruba a tela. Hoje nenhuma conta conhecida gera NaN. | Mostrar "—" em vez de quebrar. |
+| P18 | Cheque "123" e "000123" não são vistos como o mesmo número. | Comparar sem os zeros da esquerda. |
+| P19 | Pagamento com data digitada errada (2062) não é apontado na conferência. | Apontar data mais de 1 ano no futuro. |
+| C7 | No celular, quem manda um código já usado por outra pessoa recebe de volta o lançamento dela (id e situação). | Recusar quando o código é de outro usuário. |
+
+## Como rodar
+
+```
+dart test test/robustez                 # os que não precisam de banco
+dart test -t mysql test/robustez        # contra o MySQL (ver LEIA-ME.md)
+```
+
+O arquivo do celular está em `test/campo/campo_abuso_test.dart` no PR 34.

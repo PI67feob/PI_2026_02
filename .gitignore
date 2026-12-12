@@ -29,3 +29,9 @@ dados/
 *Folha*.csv
 *holerite*
 *Holerite*
+
+# Registro de erros do programa (logs/erros.log): pode ter nomes e valores
+/logs/
+
+# Cópias de segurança em CSV (tool/copia_de_seguranca.dart): dados reais
+/copias/

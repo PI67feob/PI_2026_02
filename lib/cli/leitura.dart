@@ -5,25 +5,40 @@
 library;
 
 final RegExp _padraoNumero = RegExp(r'^-?\d+([.,]\d+)?$');
+final RegExp _padraoMilhar = RegExp(r'^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$');
 final RegExp _padraoData = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$');
+
+/// Anos aceitos numa data digitada. Fora disso é erro de digitação
+/// (`01/01/0026`, `01/01/9999`) e a pergunta é feita de novo.
+const int anoMinimoDigitado = 1900;
+const int anoMaximoDigitado = 2100;
 final RegExp _padraoSeparador = RegExp(r'[\s,;]+');
 
 /// Lê um número escrito com vírgula ou ponto decimal: `2,8` e `2.8` dão 2.8.
 ///
+/// Ponto seguido de grupos de exatamente três dígitos é milhar, como o
+/// brasileiro escreve e como a planilha lê: `1.500` é mil e quinhentos e
+/// `1.500,5` é mil e quinhentos e meio. `0.500` continua meio (não começa
+/// com milhar) e `2.8`, `1.25` continuam decimais.
+///
 /// Aceita o sinal de menos (as funções de cálculo sabem recusar valores
-/// negativos). Não aceita separador de milhar, letras nem texto vazio.
+/// negativos). Não aceita letras, texto vazio nem número que não cabe num
+/// double.
 double? lerNumero(String texto) {
-  final limpo = texto.trim();
-  if (!_padraoNumero.hasMatch(limpo)) {
+  var limpo = texto.trim();
+  if (_padraoMilhar.hasMatch(limpo)) {
+    limpo = limpo.replaceAll('.', '');
+  } else if (!_padraoNumero.hasMatch(limpo)) {
     return null;
   }
-  return double.parse(limpo.replaceAll(',', '.'));
+  final valor = double.parse(limpo.replaceAll(',', '.'));
+  return valor.isFinite ? valor : null;
 }
 
 /// Lê uma data escrita como dia/mês/ano (`06/11/2026`).
 ///
-/// Devolve null se o texto estiver em outro formato ou se a data não existir
-/// (`31/02/2026`).
+/// Devolve null se o texto estiver em outro formato, se a data não existir
+/// (`31/02/2026`) ou se o ano for absurdo (antes de 1900 ou depois de 2100).
 DateTime? lerData(String texto) {
   final partes = _padraoData.firstMatch(texto.trim());
   if (partes == null) {
@@ -32,6 +47,9 @@ DateTime? lerData(String texto) {
   final dia = int.parse(partes.group(1)!);
   final mes = int.parse(partes.group(2)!);
   final ano = int.parse(partes.group(3)!);
+  if (ano < anoMinimoDigitado || ano > anoMaximoDigitado) {
+    return null;
+  }
   final data = DateTime(ano, mes, dia);
   // O DateTime "corrige" datas impossíveis (31/02 vira 03/03): se o dia ou o
   // mês mudou, a data digitada não existe.
@@ -42,8 +60,9 @@ DateTime? lerData(String texto) {
 }
 
 /// Lê uma lista de números inteiros separados por vírgula, ponto e vírgula ou
-/// espaço: `1,2` e `1 2` dão [1, 2]. Devolve null se algum item não for inteiro
-/// ou se a lista estiver vazia.
+/// espaço: `1,2` e `1 2` dão [1, 2]. Devolve null se algum item não for um
+/// inteiro maior que zero (os números da lista são sempre a partir de 1) ou
+/// se a lista estiver vazia.
 List<int>? lerIds(String texto) {
   final partes = texto
       .split(_padraoSeparador)
@@ -55,7 +74,7 @@ List<int>? lerIds(String texto) {
   final ids = <int>[];
   for (final parte in partes) {
     final id = int.tryParse(parte);
-    if (id == null) {
+    if (id == null || id <= 0) {
       return null;
     }
     ids.add(id);

@@ -15,6 +15,10 @@ class Operacao extends Entidade {
   String get descricao => _descricao;
 
   set descricao(String valor) {
-    _descricao = textoObrigatorio(valor, 'descrição da operação');
+    _descricao = dentroDoLimite(
+      textoObrigatorio(valor, 'descrição da operação'),
+      'descrição da operação',
+      100,
+    )!;
   }
 }

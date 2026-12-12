@@ -527,16 +527,22 @@ class MenuPainelRural {
       return;
     }
 
-    final resultado = await _aplicacaoService.registrar(
-      data: _agora(),
-      operacaoId: operacao.id!,
-      aplicadorId: aplicador.id!,
-      talhaoIds: talhaoIds,
-      doses: doses,
-      taxaLitrosPorHa: taxa,
-      horasAteChuva: horasChuva,
-      motivoReaplicacao: motivo,
+    final resultado = await _ui.comConfirmacao(
+      (confirmado) => _aplicacaoService.registrar(
+        data: _agora(),
+        operacaoId: operacao.id!,
+        aplicadorId: aplicador.id!,
+        talhaoIds: talhaoIds,
+        doses: doses,
+        taxaLitrosPorHa: taxa,
+        horasAteChuva: horasChuva,
+        motivoReaplicacao: motivo,
+        confirmado: confirmado,
+      ),
     );
+    if (resultado == null) {
+      return;
+    }
     _repositorios.auditoria.registrar(
       tabela: 'aplicacao',
       chaveRegistro: '${resultado.aplicacao.id}',

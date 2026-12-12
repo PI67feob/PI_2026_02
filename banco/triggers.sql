@@ -35,6 +35,10 @@
 -- quebram. Mudanca de schema passa primeiro pelo Bruno e pelo .mwb.
 -- ============================================================
 
+-- Acentos certos mesmo se o cliente estiver em latin1 (ex.: terminal do
+-- mysql num Linux sem locale UTF-8): sem isto, "galão" vira "galÃ£o".
+SET NAMES utf8mb4;
+
 USE caderno_fazenda;
 
 DELIMITER $$

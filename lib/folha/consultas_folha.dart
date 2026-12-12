@@ -256,3 +256,22 @@ List<ProblemaFolha> conferirFolha(DadosFolha dados) {
   }
   return problemas;
 }
+
+/// O que impede gravar a folha no banco: o mesmo funcionário duas vezes no
+/// mesmo mês, ou duas linhas de guias para o mesmo mês. Vazio = pode gravar.
+List<String> ligacoesDaFolhaQueFaltam(DadosFolha dados) {
+  final repetidos = <String>[];
+  final vistos = <String>{};
+  for (final l in dados.lancamentos) {
+    if (!vistos.add('${l.mes.iso}|${l.chaveFuncionario}')) {
+      repetidos.add('${l.funcionario} duas vezes em ${l.mes.curto}');
+    }
+  }
+  final meses = <String>{};
+  for (final g in dados.guias) {
+    if (!meses.add(g.mes.iso)) {
+      repetidos.add('guias de ${g.mes.curto} duas vezes');
+    }
+  }
+  return repetidos.toSet().toList();
+}

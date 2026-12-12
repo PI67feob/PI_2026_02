@@ -12,6 +12,11 @@
 --   dart run tool/aplicar_sql.dart banco/despesas.sql
 -- ============================================================
 
+-- Garante que acentos (Variável, Débito, Transferência...) cheguem certos
+-- mesmo se o programa que roda o script estiver configurado em latin1
+-- (o terminal do mysql num Linux sem locale UTF-8, por exemplo).
+SET NAMES utf8mb4;
+
 -- Cada tipo de despesa: Aluguel, Combustível, Compras, Drone...
 CREATE TABLE IF NOT EXISTS conta_despesa (
     id_conta_despesa INT          NOT NULL AUTO_INCREMENT,

@@ -18,6 +18,10 @@ class Area extends Entidade {
   String get nome => _nome;
 
   set nome(String valor) {
-    _nome = textoObrigatorio(valor, 'nome da área');
+    _nome = dentroDoLimite(
+      textoObrigatorio(valor, 'nome da área'),
+      'nome da área',
+      100,
+    )!;
   }
 }

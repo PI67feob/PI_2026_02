@@ -1,0 +1,133 @@
+import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+
+/// Uma parte do banco que o programa espera encontrar, e o script que a cria.
+class PecaDoBanco {
+  /// Tabela (e, se preciso, coluna) que precisa existir.
+  final String tabela;
+  final String? coluna;
+
+  /// Arquivo de `banco/` que cria esta parte.
+  final String script;
+
+  /// Para que serve (aparece no aviso).
+  final String paraQue;
+
+  /// `false` para o que só é preciso se a pessoa usa aquele módulo.
+  final bool obrigatoria;
+
+  const PecaDoBanco(
+    this.tabela,
+    this.script,
+    this.paraQue, {
+    this.coluna,
+    this.obrigatoria = true,
+  });
+
+  String get nome => coluna == null ? tabela : '$tabela.$coluna';
+}
+
+/// Tudo o que o programa usa no banco `caderno_fazenda`.
+///
+/// Quando uma versão nova do programa precisar de uma tabela ou coluna nova,
+/// acrescente aqui, junto com o script que a cria: assim
+/// `dart run bin/testar_conexao.dart` avisa qual script falta rodar no RDS,
+/// em vez de o programa dar "Erro de persistência" sem explicar.
+const List<PecaDoBanco> pecasDoBanco = [
+  PecaDoBanco('area', 'schema.sql', 'cadastro'),
+  PecaDoBanco('talhao', 'schema.sql', 'cadastro'),
+  PecaDoBanco('operacao', 'schema.sql', 'cadastro'),
+  PecaDoBanco('aplicador', 'schema.sql', 'cadastro'),
+  PecaDoBanco('insumo', 'schema.sql', 'cadastro'),
+  PecaDoBanco('aplicacao', 'schema.sql', 'aplicações'),
+  PecaDoBanco('aplicacao_talhao', 'schema.sql', 'aplicações'),
+  PecaDoBanco('aplicacao_insumo', 'schema.sql', 'aplicações'),
+  PecaDoBanco('compra', 'schema.sql', 'entradas no galpão'),
+  PecaDoBanco('item_compra', 'schema.sql', 'entradas no galpão'),
+  PecaDoBanco('historico_alteracoes', 'schema.sql', 'histórico'),
+  PecaDoBanco(
+    'aplicacao',
+    'alter_aplicacao_reaplicacao.sql',
+    'chuva e reaplicação',
+    coluna: 'horas_ate_chuva',
+  ),
+  PecaDoBanco(
+    'aplicacao',
+    'alter_aplicacao_reaplicacao.sql',
+    'chuva e reaplicação',
+    coluna: 'motivo_reaplicacao',
+  ),
+  PecaDoBanco('nota_fiscal_item', 'notas_fiscais.sql', 'notas fiscais'),
+  PecaDoBanco('conta_despesa', 'despesas.sql', 'despesas e cheques'),
+  PecaDoBanco('conta_mes', 'despesas.sql', 'despesas e cheques'),
+  PecaDoBanco('pagamento_despesa', 'despesas.sql', 'despesas e cheques'),
+  PecaDoBanco(
+    'lancamento_campo',
+    'lancamentos_campo.sql',
+    'registro pelo celular',
+    obrigatoria: false,
+  ),
+];
+
+/// Resultado da conferência do banco.
+class ConferenciaEsquema {
+  /// O que falta, na ordem de [pecasDoBanco].
+  final List<PecaDoBanco> faltando;
+
+  /// Quantos triggers de auditoria existem (o `triggers.sql` cria 14).
+  final int triggers;
+
+  /// Fuso horário do servidor MySQL (`@@time_zone` / `@@system_time_zone`).
+  final String fusoServidor;
+
+  const ConferenciaEsquema({
+    required this.faltando,
+    required this.triggers,
+    required this.fusoServidor,
+  });
+
+  /// Scripts que faltam rodar, sem repetir, na ordem certa.
+  List<String> get scriptsQueFaltam => <String>{
+    for (final p in faltando)
+      if (p.obrigatoria) p.script,
+  }.toList();
+
+  bool get completo => scriptsQueFaltam.isEmpty;
+}
+
+/// Confere, só lendo, se o banco tem tudo o que o programa usa.
+Future<ConferenciaEsquema> conferirEsquema(ConexaoMysql banco) {
+  return banco.usar('conferir as tabelas do banco', (conexao) async {
+    final colunas = <String>{};
+    final r = await conexao.execute(
+      'SELECT CONVERT(table_name USING utf8mb4) AS t, '
+      'CONVERT(column_name USING utf8mb4) AS c '
+      'FROM information_schema.columns WHERE table_schema = DATABASE()',
+    );
+    final tabelas = <String>{};
+    for (final linha in r.rows) {
+      final t = linha.colAt(0)!.toLowerCase();
+      tabelas.add(t);
+      colunas.add('$t.${linha.colAt(1)!.toLowerCase()}');
+    }
+    final faltando = [
+      for (final p in pecasDoBanco)
+        if (p.coluna == null
+            ? !tabelas.contains(p.tabela)
+            : !colunas.contains(p.nome))
+          p,
+    ];
+    final trig = await conexao.execute(
+      'SELECT COUNT(*) FROM information_schema.triggers '
+      'WHERE trigger_schema = DATABASE()',
+    );
+    final fuso = await conexao.execute(
+      'SELECT @@time_zone, @@system_time_zone',
+    );
+    final f = fuso.rows.first;
+    return ConferenciaEsquema(
+      faltando: faltando,
+      triggers: int.parse(trig.rows.first.colAt(0) ?? '0'),
+      fusoServidor: '${f.colAt(0)} (${f.colAt(1)})',
+    );
+  });
+}

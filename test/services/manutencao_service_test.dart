@@ -89,6 +89,8 @@ void main() {
           horasAteChuva: horasAteChuva,
           motivoReaplicacao: motivo,
           observacao: 'primeira',
+          // Os testes gravam de propósito aplicações iguais no mesmo dia.
+          confirmado: true,
         )
         .then((resultado) => resultado.aplicacao);
   }
@@ -457,7 +459,7 @@ void main() {
       var mensagem = await mensagemDoErroAsync(() {
         return corrigir(
           aplicacao.id!,
-          data: DateTime(2030, 1, 1),
+          data: DateTime(2027, 1, 1),
           observacao: 'nao deveria gravar',
           horasAteChuva: -1,
           motivoReaplicacao: MotivoReaplicacao.vento,
@@ -489,7 +491,7 @@ void main() {
       var mensagem = await mensagemDoErroAsync(() {
         return corrigir(
           aplicacao.id!,
-          data: DateTime(2030, 1, 1),
+          data: DateTime(2027, 1, 1),
           observacao: 'nao deveria gravar',
           dosesRealizadas: {orkestra.id!: -1},
         );

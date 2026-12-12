@@ -28,20 +28,28 @@ class Insumo extends Entidade {
   String get nome => _nome;
 
   set nome(String valor) {
-    _nome = textoObrigatorio(valor, 'nome do insumo');
+    _nome = dentroDoLimite(
+      textoObrigatorio(valor, 'nome do insumo'),
+      'nome do insumo',
+      150,
+    )!;
   }
 
   /// Tipo do produto (ex.: Fungicida, Herbicida, Fertilizante).
   String get tipo => _tipo;
 
   set tipo(String valor) {
-    _tipo = textoObrigatorio(valor, 'tipo do insumo');
+    _tipo = dentroDoLimite(
+      textoObrigatorio(valor, 'tipo do insumo'),
+      'tipo do insumo',
+      80,
+    )!;
   }
 
   /// Marca do produto; nulo quando não se sabe qual é.
   String? get marca => _marca;
 
   set marca(String? valor) {
-    _marca = textoOpcional(valor);
+    _marca = dentroDoLimite(textoOpcional(valor), 'marca', 100);
   }
 }

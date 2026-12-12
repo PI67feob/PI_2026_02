@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/cli/leitura.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
 import 'package:caderno_fazenda/logica/calculos_calda.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
@@ -495,6 +496,23 @@ class Interacao {
       aviso('Erro de cálculo: ${erro.message}');
     } on Exception catch (erro) {
       aviso('Erro inesperado: $erro');
+    }
+  }
+
+  /// Roda [acao]; se o sistema achar um valor fora do comum (calda de 50 mil
+  /// L/ha, talhão de 28 mil ha, a mesma aplicação duas vezes...), mostra o
+  /// porquê e pergunta "Gravar mesmo assim?". Com sim, roda de novo com
+  /// `confirmado: true`; com não, devolve null e nada é gravado.
+  Future<T?> comConfirmacao<T>(Future<T> Function(bool confirmado) acao) async {
+    try {
+      return await acao(false);
+    } on ValorForaDoComumException catch (erro) {
+      aviso('Atenção: ${erro.campo}: ${erro.motivo}.');
+      if (!confirmar('Gravar mesmo assim?')) {
+        aviso('Nada foi gravado.');
+        return null;
+      }
+      return acao(true);
     }
   }
 

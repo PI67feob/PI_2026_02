@@ -125,7 +125,9 @@ String _texto(XmlNode? pai, String nome) {
 }
 
 double _numero(XmlNode? pai, String nome) {
-  return double.tryParse(_texto(pai, nome)) ?? 0;
+  final valor = double.tryParse(_texto(pai, nome));
+  // "NaN" e "Infinity" o tryParse aceita; numa nota são lixo, como "abc".
+  return valor == null || !valor.isFinite ? 0 : valor;
 }
 
 /// Lê o texto de um XML de NF-e (com ou sem o envelope `nfeProc`).
@@ -456,6 +458,11 @@ List<LinhaSugerida> linhasDaNota(
         if (jaExiste) {
           obs.add('esta nota JÁ ESTÁ na planilha');
         }
+        // Valor ilegível no XML (vira 0) com desconto daria total negativo.
+        final total = item.liquido < 0 ? null : item.liquido;
+        if (total == null) {
+          obs.add('valor do produto ilegível no XML: confira na nota');
+        }
         return LinhaSugerida(
           item: ItemNota(
             produto: s.produto,
@@ -466,8 +473,8 @@ List<LinhaSugerida> linhasDaNota(
             descricao: s.descricao,
             loja: loja,
             numeroNf: nota.numero,
-            valorUnidade: q.valorUnidade,
-            valorTotal: item.liquido,
+            valorUnidade: total == null ? null : q.valorUnidade,
+            valorTotal: total,
             link: link,
           ),
           textoOriginal: item.descricaoOriginal,

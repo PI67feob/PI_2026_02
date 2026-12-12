@@ -20,7 +20,6 @@ void main() {
       expect(lerNumero('abc'), isNull);
       expect(lerNumero(''), isNull);
       expect(lerNumero('1,2,3'), isNull);
-      expect(lerNumero('1.000,5'), isNull);
       expect(lerNumero('2,'), isNull);
       expect(lerNumero('1e5'), isNull);
     });
