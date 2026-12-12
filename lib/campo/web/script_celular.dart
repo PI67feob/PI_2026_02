@@ -363,6 +363,7 @@ function talhoesDaArea() {
 }
 
 function trocarArea() {
+  if (!estado) return;
   const nova = $('area').value;
   if (nova === estado.area) return;
   estado.area = nova;
@@ -584,6 +585,7 @@ function adicionarProduto() {
 // Campos simples: cada digitação vai para o rascunho.
 function ligarCampo(id, chave, evento) {
   $(id).addEventListener(evento || 'input', () => {
+    if (!estado) return;
     estado[chave] = $(id).value;
     salvarRascunho();
   });
@@ -898,7 +900,8 @@ function itemLista(l, situacao, detalhe, acoes) {
 }
 
 // Coloca de volta no formulário um lançamento que não foi aceito.
-function abrirParaCorrigir(item) {
+async function abrirParaCorrigir(item) {
+  await carregarCadastro(); // a lista pode ter mudado (era isso o erro)
   const e = estadoVazio();
   e.data = item.data || hoje();
   e.area = item.areaOutro ? OUTRO : (item.areaId ? String(item.areaId) : '');
@@ -1008,6 +1011,7 @@ async function iniciar() {
   $('area').addEventListener('change', trocarArea);
   $('marcar-area').addEventListener('click', alternarMarcarArea);
   $('operacao').addEventListener('change', () => {
+    if (!estado) return;
     estado.operacao = $('operacao').value;
     $('campo-operacao-outro').hidden = estado.operacao !== OUTRO;
     if (estado.operacao === OUTRO) $('operacao-outro').focus();
@@ -1023,6 +1027,7 @@ async function iniciar() {
   ligarCampo('horas-chuva', 'horas');
   ligarCampo('observacao', 'observacao');
   $('choveu').addEventListener('change', () => {
+    if (!estado) return;
     estado.choveu = $('choveu').value;
     $('campo-horas').hidden = estado.choveu !== 'sim';
     salvarRascunho();

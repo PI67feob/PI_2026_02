@@ -11,6 +11,10 @@ import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/models/area.dart';
+import 'package:caderno_fazenda/models/bomba_costal.dart';
+import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
@@ -70,7 +74,8 @@ Future<void> main(List<String> argumentos) async {
 
     if (argumentos.contains('--exemplo')) {
       await garantirDadosExemplo(inicio.repositorios);
-      await _usuariosDeExemplo(auth);
+      await _segundaAreaDeExemplo(inicio.repositorios);
+      await _usuariosDeExemplo(auth, campo);
     }
 
     final aprovacao = AprovacaoService(
@@ -250,19 +255,42 @@ Future<void> _gerenciarUsuarios(
   }
 }
 
-Future<void> _usuariosDeExemplo(Autenticacao auth) async {
-  await auth.criarUsuario(
-    nome: 'Trabalhador de teste',
-    papel: PapelUsuario.trabalhador,
-    segredo: '123456',
-  );
-  await auth.criarUsuario(
-    nome: 'Administrador de teste',
-    papel: PapelUsuario.administrador,
-    segredo: 'admin1234',
-  );
+/// Segunda área com talhões e uma bomba costal, para testar Área -> Talhão
+/// e mais de um equipamento. Não repete se já existir.
+Future<void> _segundaAreaDeExemplo(Repositorios repos) async {
+  final area =
+      await repos.areas.buscarPorNome('Bela Vista') ??
+      await repos.areas.salvar(Area(nome: 'Bela Vista'));
+  for (final (nome, ha) in [('Encosta 1', 4.2), ('Baixada', 3.0)]) {
+    if (await repos.talhoes.buscarPorAreaENome(area.id!, nome) == null) {
+      await repos.talhoes.salvar(Talhao(nome: nome, hectares: ha, area: area));
+    }
+  }
+  final bombas = await repos.aplicadores.listarPorTipo('bomba costal');
+  if (bombas.isEmpty) {
+    await repos.aplicadores.salvar(
+      BombaCostal(modelo: 'Jacto PJH', capacidadeMaximaL: 20),
+    );
+  }
+}
+
+Future<void> _usuariosDeExemplo(
+  Autenticacao auth,
+  CampoRepository campo,
+) async {
+  final existentes = {for (final u in await campo.listarUsuarios()) u.nome};
+  for (final (nome, papel, segredo) in [
+    ('Trabalhador de teste', PapelUsuario.trabalhador, '123456'),
+    ('Segundo trabalhador', PapelUsuario.trabalhador, '654321'),
+    ('Administrador de teste', PapelUsuario.administrador, 'admin1234'),
+  ]) {
+    if (!existentes.contains(nome)) {
+      await auth.criarUsuario(nome: nome, papel: papel, segredo: segredo);
+    }
+  }
   stdout.writeln(
-    'Usuários de teste: "Trabalhador de teste" (PIN 123456) e '
-    '"Administrador de teste" (senha admin1234).',
+    'Usuários de teste: "Trabalhador de teste" (PIN 123456), "Segundo '
+    'trabalhador" (PIN 654321) e "Administrador de teste" (senha '
+    'admin1234).',
   );
 }

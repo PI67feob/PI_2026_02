@@ -6,7 +6,7 @@
 -- banco/lancamentos_campo.sql (antes de 12/12/2026). Banco novo:
 -- rode só lancamentos_campo.sql, que já vem completo.
 --
--- Rode uma vez só. Se aparecer "Duplicate column name", o banco
+-- Rode uma vez só. Se aparecer um erro com "Duplicate", o banco
 -- já estava atualizado e não precisa fazer mais nada.
 --   dart run tool/aplicar_sql.dart banco/lancamentos_campo_atualizar.sql
 -- Antes, tire um snapshot do RDS (console da AWS).
