@@ -35,3 +35,8 @@ dados/
 
 # Cópias de segurança em CSV (tool/copia_de_seguranca.dart): dados reais
 /copias/
+
+# teste no navegador (npm install playwright)
+node_modules/
+package.json
+package-lock.json
