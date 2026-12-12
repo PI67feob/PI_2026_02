@@ -405,20 +405,42 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
   }
   buffer.writeln('</select></div>');
 
+  // A área contém os talhões: escolhe a área e só os talhões dela aparecem
+  // (ui-shell.js). Sem JavaScript, todos aparecem agrupados por área.
+  final areas = <int, String>{
+    for (final t in dados.talhoes) t.area.id ?? 0: t.area.nome,
+  };
   buffer.writeln(
     '<div class="cc-field">'
-    '<span class="cds--label">Marque os talhões que receberam a aplicação</span>'
-    '<div class="cc-check-grid">',
+    '<label class="cds--label" for="area_filtro">Área</label>'
+    '<select id="area_filtro" class="cc-select" data-filtra-talhoes>'
+    '<option value="">Escolha a área</option>',
   );
-  for (final t in dados.talhoes) {
-    buffer.writeln('''
+  for (final a in areas.entries) {
+    buffer.writeln('<option value="${a.key}">${_esc(a.value)}</option>');
+  }
+  buffer.writeln('</select></div>');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<span class="cds--label">Marque os talhões da área que receberam a aplicação</span>',
+  );
+  for (final a in areas.entries) {
+    buffer.writeln(
+      '<fieldset class="cc-area-talhoes" data-area="${a.key}">'
+      '<legend class="cds--label">${_esc(a.value)}</legend>'
+      '<div class="cc-check-grid">',
+    );
+    for (final t in dados.talhoes.where((t) => (t.area.id ?? 0) == a.key)) {
+      buffer.writeln('''
       <label class="cc-check-card">
         <input type="checkbox" name="talhao_ids" value="${t.id}">
         <span>${_esc(descreverTalhao(t))}</span>
       </label>
 ''');
+    }
+    buffer.writeln('</div></fieldset>');
   }
-  buffer.writeln('</div></div></section>');
+  buffer.writeln('</div></section>');
 
   // Passo 2
   buffer.writeln('<section class="cc-tile cc-step-tile">');

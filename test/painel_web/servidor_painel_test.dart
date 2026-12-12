@@ -81,6 +81,15 @@ void main() {
     expect(loadEx.status, HttpStatus.seeOther);
     expect(loadEx.location, contains('aba=aplicar'));
 
+    // Área contém talhões: o formulário agrupa os talhões por área.
+    final telaAplicar = await _requisitar(
+      cliente,
+      'GET',
+      base.resolve('/?aba=aplicar'),
+    );
+    expect(telaAplicar.corpo, contains('data-filtra-talhoes'));
+    expect(telaAplicar.corpo, contains('class="cc-area-talhoes" data-area='));
+
     // Registra aplicacao em 2 talhoes (POST /acao/aplicar)
     final aplicar = await _requisitar(
       cliente,

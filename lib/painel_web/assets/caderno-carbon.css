@@ -1025,3 +1025,19 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
   text-overflow: clip;
   white-space: normal;
 }
+
+/* Área -> Talhão na Nova Aplicação */
+.cc-area-talhoes {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.cc-area-talhoes[hidden] {
+  display: none;
+}
+
+.cc-area-talhoes > legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
