@@ -32,6 +32,11 @@ O que o código já faz:
    Fica na aba "Compras e Notas" do painel (`dart run bin/painel.dart`). Detalhes em
    [`docs/notas_fiscais/LEIA-ME.md`](docs/notas_fiscais/LEIA-ME.md).
 
+6. **Controla as despesas e os cheques** (a planilha "Controle de despesas da fazenda"):
+   cheques aguardando desconto, baixa de cheque, despesas do mês, contas vencendo e
+   comparativo mês a mês. Opção 13 do menu (`dart run bin/caderno.dart`). Detalhes em
+   [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md).
+
 ---
 
 ## Frentes de trabalho

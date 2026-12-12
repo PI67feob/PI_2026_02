@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -88,6 +89,8 @@ Future<void> main(List<String> argumentos) async {
       // Compras (planilha de notas): no MySQL se conectado; senão em
       // dados/notas_fiscais.csv, para não sumirem ao fechar.
       compras: escolherRepositorioDeCompras(inicio.conexao),
+      // Despesas e cheques: no MySQL se conectado; senão em dados/despesas/.
+      despesas: escolherRepositorioDeDespesas(inicio.conexao),
     ).executar();
   } on PersistenciaException catch (erro) {
     stderr.writeln('\nFALHOU: ${erro.mensagem}');
@@ -125,7 +128,8 @@ Menu do Caderno de Campo.
 Uso:
   dart run bin/caderno.dart                dados em memória (somem ao sair);
                                            as compras/notas ficam em
-                                           dados/notas_fiscais.csv
+                                           dados/notas_fiscais.csv e as
+                                           despesas em dados/despesas/
   dart run bin/caderno.dart --mysql        tenta MySQL da AWS (abre local se offline)
   dart run bin/caderno.dart --web          abre o Painel Web Rural no navegador
   dart run bin/caderno.dart --mysql --exigir-mysql   falha se AWS estiver offline

@@ -414,18 +414,22 @@ class Interacao {
   /// usuário digitar 0.
   ///
   /// Cada opção roda dentro de [executarProtegido]: se der erro, a mensagem
-  /// aparece e o menu continua. A [dica] aparece logo abaixo do título.
+  /// aparece e o menu continua. A [dica] aparece logo abaixo do título. Se a
+  /// dica muda conforme os dados (um resumo, por exemplo), passe
+  /// [dicaAtualizada]: ela é chamada de novo cada vez que o menu aparece.
   Future<void> menu(
     String titulo,
     List<OpcaoMenu> opcoes, {
     String saida = 'Voltar',
     String? dica,
+    Future<String> Function()? dicaAtualizada,
   }) async {
     _menusAbertos++;
     while (true) {
       secao(titulo);
-      if (dica != null) {
-        linha(dica);
+      final texto = dicaAtualizada != null ? await dicaAtualizada() : dica;
+      if (texto != null) {
+        linha(texto);
         linha();
       }
       for (var i = 0; i < opcoes.length; i++) {
