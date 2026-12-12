@@ -14,6 +14,7 @@ const $ = (id) => document.getElementById(id);
 let cadastro = lerLocal(CHAVE_CADASTRO, null);
 let pessoaEscolhida = null;
 let enviando = false;
+let talhoesMarcados = new Set();
 
 function lerLocal(chave, padrao) {
   try {
@@ -169,29 +170,198 @@ function hoje() {
   return d.getFullYear() + '-' + m + '-' + dia;
 }
 
-function montarFormulario() {
-  if (!cadastro) {
-    mensagem('Abra esta tela uma vez com sinal para baixar as listas.', 'erro');
+function formatarNumero(n, casas) {
+  return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: casas ?? 2 });
+}
+
+function areasDisponiveis() {
+  if (!cadastro) return [];
+  if (Array.isArray(cadastro.areas) && cadastro.areas.length) {
+    return cadastro.areas.map((a) => ({ chave: String(a.id), id: a.id, nome: a.nome }));
+  }
+  const vistas = new Set();
+  const lista = [];
+  for (const t of cadastro.talhoes || []) {
+    const chave = t.areaId != null ? String(t.areaId) : String(t.area || '');
+    if (!chave || vistas.has(chave)) continue;
+    vistas.add(chave);
+    lista.push({ chave: chave, id: t.areaId ?? null, nome: t.area || 'Área' });
+  }
+  return lista;
+}
+
+function talhoesDaAreaSelecionada() {
+  const selecionada = $('area').value;
+  if (!cadastro || !selecionada) return [];
+  if (selecionada === '__todas__') return cadastro.talhoes || [];
+  return (cadastro.talhoes || []).filter((t) => {
+    const chave = t.areaId != null ? String(t.areaId) : String(t.area || '');
+    return chave === selecionada;
+  });
+}
+
+function atualizarBotaoMarcarArea(visiveis) {
+  const botao = $('marcar-area');
+  if (!visiveis.length || visiveis.length < 2) {
+    botao.hidden = true;
     return;
   }
-  $('data').value = hoje();
-  $('data').max = hoje();
+  const todosMarcados = visiveis.every((t) => talhoesMarcados.has(t.id));
+  botao.textContent = todosMarcados ? 'Desmarcar área' : 'Marcar toda a área';
+  botao.hidden = false;
+}
+
+function alternarMarcarArea() {
+  const visiveis = talhoesDaAreaSelecionada();
+  if (!visiveis.length) return;
+  const todosMarcados = visiveis.every((t) => talhoesMarcados.has(t.id));
+  for (const t of visiveis) {
+    if (todosMarcados) talhoesMarcados.delete(t.id);
+    else talhoesMarcados.add(t.id);
+  }
+  desenharTalhoesDaArea();
+}
+
+function atualizarResumoTalhoes() {
+  const resumo = $('resumo-talhoes');
+  const selecionados = (cadastro && cadastro.talhoes ? cadastro.talhoes : [])
+    .filter((t) => talhoesMarcados.has(t.id));
+  if (!selecionados.length) {
+    resumo.hidden = true;
+    resumo.textContent = '';
+    return;
+  }
+  const totalHa = selecionados.reduce((soma, t) => soma + Number(t.hectares || 0), 0);
+  const nomes = selecionados.map((t) => (t.area ? t.area + '/' : '') + t.nome).join(', ');
+  resumo.textContent = selecionados.length + ' talhão(ões) marcado(s): ' +
+    nomes + ' · Total: ' + formatarNumero(totalHa, 2) + ' ha';
+  resumo.hidden = false;
+}
+
+function avisoVazio(pai, texto) {
+  const p = document.createElement('p');
+  p.className = 'aviso-vazio';
+  p.textContent = texto;
+  pai.appendChild(p);
+}
+
+function desenharTalhoesDaArea() {
   const talhoes = $('lista-talhoes');
   talhoes.replaceChildren();
-  for (const t of cadastro.talhoes) {
+  const selecionada = $('area').value;
+  if (!selecionada) {
+    avisoVazio(talhoes, 'Escolha a área acima para ver os talhões.');
+    atualizarBotaoMarcarArea([]);
+    atualizarResumoTalhoes();
+    return;
+  }
+  const visiveis = talhoesDaAreaSelecionada();
+  if (!visiveis.length) {
+    avisoVazio(talhoes, 'Nenhum talhão cadastrado nesta área. Peça ao administrador.');
+    atualizarBotaoMarcarArea([]);
+    atualizarResumoTalhoes();
+    return;
+  }
+  const mostrandoTodas = selecionada === '__todas__';
+  for (const t of visiveis) {
     const l = document.createElement('label');
     l.className = 'marcar';
     const c = document.createElement('input');
     c.type = 'checkbox';
     c.value = String(t.id);
     c.name = 'talhao';
+    c.checked = talhoesMarcados.has(t.id);
+    c.addEventListener('change', () => {
+      if (c.checked) talhoesMarcados.add(t.id);
+      else talhoesMarcados.delete(t.id);
+      atualizarBotaoMarcarArea(visiveis);
+      atualizarResumoTalhoes();
+    });
     const s = document.createElement('span');
-    s.textContent = t.nome + ' (' + t.area + ', ' + t.hectares + ' ha)';
+    s.textContent = (mostrandoTodas && t.area ? t.area + ' · ' : '') +
+      t.nome + ' (' + formatarNumero(t.hectares, 2) + ' ha)';
     l.append(c, s);
     talhoes.appendChild(l);
   }
+  atualizarBotaoMarcarArea(visiveis);
+  atualizarResumoTalhoes();
+}
+
+function montarAreas() {
+  const select = $('area');
+  select.replaceChildren();
+  const areas = areasDisponiveis();
+  if (!areas.length) {
+    const o = document.createElement('option');
+    o.value = '';
+    o.textContent = 'Nenhuma área cadastrada';
+    select.appendChild(o);
+    desenharTalhoesDaArea();
+    return;
+  }
+  if (areas.length > 1) {
+    const vazio = document.createElement('option');
+    vazio.value = '';
+    vazio.textContent = 'Escolha a área';
+    select.appendChild(vazio);
+  }
+  for (const a of areas) {
+    const o = document.createElement('option');
+    o.value = a.chave;
+    o.textContent = a.nome;
+    select.appendChild(o);
+  }
+  if (areas.length > 1) {
+    const todas = document.createElement('option');
+    todas.value = '__todas__';
+    todas.textContent = 'Todas as áreas';
+    select.appendChild(todas);
+    select.value = '';
+  } else {
+    select.value = areas[0].chave;
+  }
+  desenharTalhoesDaArea();
+}
+
+function montarAplicadores() {
+  const lista = $('lista-aplicadores');
+  lista.replaceChildren();
+  const aplicadores = (cadastro && cadastro.aplicadores) || [];
+  if (!aplicadores.length) {
+    avisoVazio(lista, 'Nenhum equipamento cadastrado. Peça ao administrador.');
+    return;
+  }
+  const marcarUnico = aplicadores.length === 1;
+  for (const a of aplicadores) {
+    const l = document.createElement('label');
+    l.className = 'marcar';
+    const c = document.createElement('input');
+    c.type = 'checkbox';
+    c.value = String(a.id);
+    c.name = 'aplicador';
+    c.checked = marcarUnico;
+    const s = document.createElement('span');
+    const extras = [];
+    if (a.capacidadeLitros != null) extras.push(formatarNumero(a.capacidadeLitros, 1) + ' L');
+    if (a.capacidadeKg != null) extras.push(formatarNumero(a.capacidadeKg, 1) + ' kg');
+    s.textContent = a.nome + (extras.length ? ' (máx. ' + extras.join(' / ') + ')' : '');
+    l.append(c, s);
+    lista.appendChild(l);
+  }
+}
+
+function montarFormulario() {
+  if (!cadastro) {
+    mensagem('Abra esta tela uma vez com sinal para baixar as listas.', 'erro');
+    return;
+  }
+  talhoesMarcados.clear();
+  $('data').value = hoje();
+  $('data').max = hoje();
+  $('campo-horas').hidden = $('choveu').value !== 'sim';
+  montarAreas();
   opcoes($('operacao'), cadastro.operacoes, cadastro.operacoes.length > 1 ? 'Escolha' : null);
-  opcoes($('aplicador'), cadastro.aplicadores, cadastro.aplicadores.length > 1 ? 'Escolha' : null);
+  montarAplicadores();
   $('lista-produtos').replaceChildren();
   adicionarProduto();
 }
@@ -233,13 +403,20 @@ function numero(texto) {
 }
 
 function lerFormulario() {
-  const talhaoIds = Array.from(
+  const marcadosDom = Array.from(
     document.querySelectorAll('input[name=talhao]:checked'),
     (c) => Number(c.value),
   );
-  if (!talhaoIds.length) throw new Error('Marque pelo menos um talhão.');
+  const talhaoIds = talhoesMarcados.size
+    ? Array.from(talhoesMarcados)
+    : marcadosDom;
+  if (!talhaoIds.length) throw new Error('Escolha a área e marque pelo menos um talhão.');
   if (!$('operacao').value) throw new Error('Escolha o trabalho.');
-  if (!$('aplicador').value) throw new Error('Escolha o equipamento.');
+  const aplicadorIds = Array.from(
+    document.querySelectorAll('input[name=aplicador]:checked'),
+    (c) => Number(c.value),
+  );
+  if (!aplicadorIds.length) throw new Error('Marque pelo menos um equipamento.');
   const itens = [];
   for (const p of document.querySelectorAll('#lista-produtos .produto')) {
     const escolha = p.querySelector('.produto__insumo').value;
@@ -261,7 +438,8 @@ function lerFormulario() {
     codigo: codigoNovo(),
     data: $('data').value,
     operacaoId: Number($('operacao').value),
-    aplicadorId: Number($('aplicador').value),
+    aplicadorId: aplicadorIds[0],
+    aplicadorIds: aplicadorIds,
     talhaoIds: talhaoIds,
     itens: itens,
     tanques: numero($('tanques').value),
@@ -334,13 +512,24 @@ function nomeDe(lista, id) {
   return achado ? achado.nome : '#' + id;
 }
 
+function nomeTalhaoComArea(lista, id) {
+  const achado = (lista || []).find((x) => x.id === id);
+  if (!achado) return '#' + id;
+  return achado.area ? achado.area + '/' + achado.nome : achado.nome;
+}
+
 function descrever(l) {
   const c = cadastro || {};
-  const talhoes = l.talhaoIds.map((id) => nomeDe(c.talhoes, id)).join(', ');
+  const talhoes = l.talhaoIds.map((id) => nomeTalhaoComArea(c.talhoes, id)).join(', ');
+  const idsEquip = (l.aplicadorIds && l.aplicadorIds.length)
+    ? l.aplicadorIds
+    : (l.aplicadorId ? [l.aplicadorId] : []);
+  const equips = idsEquip.map((id) => nomeDe(c.aplicadores, id)).join(' + ');
   const produtos = l.itens.map((i) =>
     (i.insumoId ? nomeDe(c.insumos, i.insumoId) : i.produtoOutro) +
     ' ' + String(i.quantidade).replace('.', ',') + ' ' + i.unidade).join('; ');
-  return l.data.split('-').reverse().join('/') + ' - ' + talhoes + ' - ' + produtos;
+  return l.data.split('-').reverse().join('/') + ' - ' + talhoes +
+    (equips ? ' - ' + equips : '') + ' - ' + produtos;
 }
 
 const TEXTO_SITUACAO = {
@@ -420,6 +609,8 @@ async function iniciarLogado(usuario) {
 async function iniciar() {
   $('form-pin').addEventListener('submit', entrar);
   $('trocar-pessoa').addEventListener('click', mostrarEntrar);
+  $('area').addEventListener('change', desenharTalhoesDaArea);
+  $('marcar-area').addEventListener('click', alternarMarcarArea);
   $('form-aplicacao').addEventListener('submit', guardar);
   $('mais-produto').addEventListener('click', adicionarProduto);
   $('choveu').addEventListener('change', () => {

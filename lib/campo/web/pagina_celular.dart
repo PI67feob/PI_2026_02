@@ -67,8 +67,17 @@ const paginaCelular = r'''<!DOCTYPE html>
     </div>
 
     <fieldset class="grupo">
-      <legend class="grupo__titulo">1. Talhão aplicado</legend>
+      <legend class="grupo__titulo">1. Área e talhão aplicado</legend>
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Área da fazenda</span>
+        <select class="campo-form__entrada" id="area"></select>
+      </label>
+      <div class="talhoes-cabecalho">
+        <span class="campo-form__rotulo">Talhões da área (marque um ou mais)</span>
+        <button type="button" class="botao botao--secundario botao--compacto" id="marcar-area" hidden>Marcar toda a área</button>
+      </div>
       <div class="lista-marcar" id="lista-talhoes"></div>
+      <p class="resumo-selecao" id="resumo-talhoes" hidden></p>
     </fieldset>
 
     <div class="grupo">
@@ -77,10 +86,10 @@ const paginaCelular = r'''<!DOCTYPE html>
         <select class="campo-form__entrada" id="operacao" required></select>
       </label>
 
-      <label class="campo-form">
-        <span class="campo-form__rotulo">Equipamento usado</span>
-        <select class="campo-form__entrada" id="aplicador" required></select>
-      </label>
+      <div class="campo-form">
+        <span class="campo-form__rotulo">Equipamentos usados (marque um ou mais)</span>
+        <div class="lista-marcar" id="lista-aplicadores"></div>
+      </div>
     </div>
 
     <fieldset class="grupo">

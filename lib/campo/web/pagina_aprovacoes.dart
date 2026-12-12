@@ -18,14 +18,22 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
   <div class="topo__barra">
     <div class="topo__marca">
       <span class="topo__sistema">Caderno de Campo · Administração</span>
-      <h1 class="topo__titulo">Aprovações do campo</h1>
+      <h1 class="topo__titulo">Aprovações e cadastros do campo</h1>
     </div>
-    <p class="topo__usuario" id="nome-usuario" hidden></p>
+    <div class="topo__acoes">
+      <p class="topo__usuario" id="nome-usuario" hidden></p>
+      <button type="button" class="botao botao--secundario botao--topo" id="sair" hidden>Sair</button>
+    </div>
   </div>
 </header>
 
 <main class="conteudo">
 <p class="mensagem" id="mensagem" role="status" hidden></p>
+
+<nav class="abas-admin" id="menu-admin" hidden aria-label="Seções da administração">
+  <button type="button" class="aba-admin aba-admin--ativa" id="aba-fila" data-aba="tela-fila">Fila de aprovações</button>
+  <button type="button" class="aba-admin" id="aba-cadastros" data-aba="tela-cadastros">Cadastros do trabalhador</button>
+</nav>
 
 <section class="tela" id="tela-entrar" hidden>
   <div class="painel-bloco painel-bloco--estreito">
@@ -59,14 +67,158 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
       </select>
     </label>
     <div class="barra-fila__acoes">
-      <button type="button" class="botao botao--secundario" id="atualizar">Atualizar</button>
-      <button type="button" class="botao botao--secundario" id="sair">Sair</button>
+      <button type="button" class="botao botao--secundario" id="atualizar">Atualizar fila</button>
     </div>
   </div>
   <div class="fila-meta">
     <p class="resumo-fila" id="resumo-fila"></p>
   </div>
   <div class="lista-cartoes" id="lista"></div>
+</section>
+
+<section class="tela" id="tela-cadastros" hidden>
+  <div class="tela__cabecalho">
+    <h2 class="tela__titulo">Cadastros do sistema do trabalhador</h2>
+    <p class="tela__subtitulo">Cadastre áreas, talhões, equipamentos, trabalhos, produtos e trabalhadores. Tudo passa a aparecer no celular do trabalhador e na fila de aprovações.</p>
+  </div>
+
+  <div class="grade-cadastros">
+    <article class="painel-bloco cartao-cadastro">
+      <div class="cartao-cadastro__topo">
+        <h3 class="cartao__titulo">1. Áreas da fazenda</h3>
+        <span class="etiqueta" id="qtd-cad-areas">0</span>
+      </div>
+      <form class="formulario" id="form-cad-area">
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Nome da área</span>
+          <input class="campo-form__entrada" id="cad-area-nome" type="text" maxlength="100" placeholder="Ex.: Sede, Bela Vista" required>
+        </label>
+        <button type="submit" class="botao botao--principal">Cadastrar área</button>
+      </form>
+      <ul class="lista-itens-cadastro" id="lista-cad-areas"></ul>
+    </article>
+
+    <article class="painel-bloco cartao-cadastro">
+      <div class="cartao-cadastro__topo">
+        <h3 class="cartao__titulo">2. Talhões (por área)</h3>
+        <span class="etiqueta" id="qtd-cad-talhoes">0</span>
+      </div>
+      <form class="formulario" id="form-cad-talhao">
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Área</span>
+          <select class="campo-form__entrada" id="cad-talhao-area" required></select>
+        </label>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Nome do talhão</span>
+          <input class="campo-form__entrada" id="cad-talhao-nome" type="text" maxlength="100" placeholder="Ex.: Encosta 1" required>
+        </label>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Tamanho em hectares (ha)</span>
+          <input class="campo-form__entrada campo-form__entrada--mono" id="cad-talhao-hectares" type="text" inputmode="decimal" placeholder="Ex.: 4,2" required>
+        </label>
+        <button type="submit" class="botao botao--principal">Cadastrar talhão</button>
+      </form>
+      <ul class="lista-itens-cadastro" id="lista-cad-talhoes"></ul>
+    </article>
+
+    <article class="painel-bloco cartao-cadastro">
+      <div class="cartao-cadastro__topo">
+        <h3 class="cartao__titulo">3. Equipamentos (aplicadores)</h3>
+        <span class="etiqueta" id="qtd-cad-aplicadores">0</span>
+      </div>
+      <form class="formulario" id="form-cad-aplicador">
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Tipo</span>
+          <select class="campo-form__entrada" id="cad-aplicador-tipo" required>
+            <option value="drone">Drone</option>
+            <option value="trator">Trator</option>
+            <option value="bomba costal">Bomba costal</option>
+          </select>
+        </label>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Modelo ou identificação</span>
+          <input class="campo-form__entrada" id="cad-aplicador-modelo" type="text" maxlength="100" placeholder="Ex.: Jacto PJH, Valtra A750" required>
+        </label>
+        <div class="produto__quantidade">
+          <label class="campo-form">
+            <span class="campo-form__rotulo">Capacidade máx. (L, opcional)</span>
+            <input class="campo-form__entrada campo-form__entrada--mono" id="cad-aplicador-litros" type="text" inputmode="decimal" placeholder="Ex.: 20">
+          </label>
+          <label class="campo-form">
+            <span class="campo-form__rotulo">Capacidade máx. (kg, opcional)</span>
+            <input class="campo-form__entrada campo-form__entrada--mono" id="cad-aplicador-kg" type="text" inputmode="decimal" placeholder="Ex.: 20">
+          </label>
+        </div>
+        <button type="submit" class="botao botao--principal">Cadastrar equipamento</button>
+      </form>
+      <ul class="lista-itens-cadastro" id="lista-cad-aplicadores"></ul>
+    </article>
+
+    <article class="painel-bloco cartao-cadastro">
+      <div class="cartao-cadastro__topo">
+        <h3 class="cartao__titulo">4. Trabalhos (operações)</h3>
+        <span class="etiqueta" id="qtd-cad-operacoes">0</span>
+      </div>
+      <form class="formulario" id="form-cad-operacao">
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Nome do trabalho</span>
+          <input class="campo-form__entrada" id="cad-operacao-nome" type="text" maxlength="100" placeholder="Ex.: Pulverização, Adubação" required>
+        </label>
+        <button type="submit" class="botao botao--principal">Cadastrar trabalho</button>
+      </form>
+      <ul class="lista-itens-cadastro" id="lista-cad-operacoes"></ul>
+    </article>
+
+    <article class="painel-bloco cartao-cadastro">
+      <div class="cartao-cadastro__topo">
+        <h3 class="cartao__titulo">5. Produtos (insumos)</h3>
+        <span class="etiqueta" id="qtd-cad-insumos">0</span>
+      </div>
+      <form class="formulario" id="form-cad-insumo">
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Nome do produto</span>
+          <input class="campo-form__entrada" id="cad-insumo-nome" type="text" maxlength="150" placeholder="Ex.: Priori Xtra" required>
+        </label>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Tipo</span>
+          <input class="campo-form__entrada" id="cad-insumo-tipo" type="text" maxlength="80" list="tipos-insumo" placeholder="Ex.: Fungicida, Herbicida, Fertilizante" required>
+          <datalist id="tipos-insumo">
+            <option value="Fungicida"></option>
+            <option value="Herbicida"></option>
+            <option value="Inseticida"></option>
+            <option value="Fertilizante"></option>
+            <option value="Adjuvante"></option>
+            <option value="Biológico"></option>
+          </datalist>
+        </label>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Marca (opcional)</span>
+          <input class="campo-form__entrada" id="cad-insumo-marca" type="text" maxlength="100" placeholder="Ex.: Syngenta">
+        </label>
+        <button type="submit" class="botao botao--principal">Cadastrar produto</button>
+      </form>
+      <ul class="lista-itens-cadastro" id="lista-cad-insumos"></ul>
+    </article>
+
+    <article class="painel-bloco cartao-cadastro">
+      <div class="cartao-cadastro__topo">
+        <h3 class="cartao__titulo">6. Trabalhadores do celular</h3>
+        <span class="etiqueta" id="qtd-cad-trabalhadores">0</span>
+      </div>
+      <form class="formulario" id="form-cad-trabalhador">
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Nome do trabalhador</span>
+          <input class="campo-form__entrada" id="cad-trab-nome" type="text" maxlength="80" placeholder="Ex.: João da Roça" required>
+        </label>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">PIN de acesso (4 a 6 números)</span>
+          <input class="campo-form__entrada campo-form__entrada--mono" id="cad-trab-pin" type="text" inputmode="numeric" maxlength="6" placeholder="Ex.: 2580" required>
+        </label>
+        <button type="submit" class="botao botao--principal">Cadastrar trabalhador</button>
+      </form>
+      <ul class="lista-itens-cadastro" id="lista-cad-trabalhadores"></ul>
+    </article>
+  </div>
 </section>
 
 <template id="modelo-cartao">
@@ -76,10 +228,15 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
       <span class="etiqueta cartao__situacao"></span>
     </header>
     <dl class="cartao__dados"></dl>
+    <div class="cartao__atalhos" hidden></div>
     <form class="formulario cartao__decisao" hidden>
       <fieldset class="grupo">
-        <legend class="grupo__titulo">Talhões confirmados</legend>
+        <legend class="grupo__titulo">Área e talhões confirmados</legend>
         <div class="cartao__talhoes"></div>
+      </fieldset>
+      <fieldset class="grupo">
+        <legend class="grupo__titulo">Equipamentos confirmados (um ou mais)</legend>
+        <div class="cartao__aplicadores"></div>
       </fieldset>
       <fieldset class="grupo">
         <legend class="grupo__titulo">Produtos e doses calculadas</legend>

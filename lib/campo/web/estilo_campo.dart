@@ -853,5 +853,194 @@ body.campo--admin .conteudo {
   }
 }
 
+/* Cabeçalho admin com botão Sair */
+.topo__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.botao--topo {
+  width: auto;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  background-color: var(--cds-shell-layer);
+  border-color: var(--cds-shell-border);
+  color: var(--cds-shell-text);
+}
+
+.botao--topo:hover {
+  background-color: var(--cds-shell-border);
+  color: var(--cds-text-inverse);
+}
+
+/* Seleção de Área -> Talhão no celular */
+.talhoes-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.botao--compacto {
+  width: auto;
+  min-height: 3rem;
+  padding: 0.5rem 0.875rem;
+  font-size: 1rem;
+}
+
+.resumo-selecao {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  background-color: var(--cds-info-bg);
+  color: var(--cds-info-text);
+  border-left: 4px solid var(--cds-interactive);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.aviso-vazio {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  background-color: var(--cds-layer-02);
+  border: 1px dashed var(--cds-border-strong);
+  color: var(--cds-text-secondary);
+  font-size: 1rem;
+}
+
+/* Abas da administração (Carbon Content Switcher / Tabs) */
+.abas-admin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-bottom: 1.25rem;
+  border-bottom: 2px solid var(--cds-border-subtle);
+  background-color: var(--cds-layer-01);
+}
+
+.aba-admin {
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  min-height: 3.25rem;
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background-color: transparent;
+  color: var(--cds-text-secondary);
+  cursor: pointer;
+}
+
+.aba-admin:hover {
+  background-color: var(--cds-layer-hover-01);
+  color: var(--cds-text-primary);
+}
+
+.aba-admin--ativa {
+  color: var(--cds-text-primary);
+  border-bottom-color: var(--cds-interactive);
+  background-color: var(--cds-interactive-bg);
+}
+
+@media (max-width: 36rem) {
+  .aba-admin {
+    flex: 1 1 50%;
+    padding: 0.75rem;
+  }
+}
+
+/* Grupos de Área -> Talhão e múltiplos aplicadores na fila */
+.cartao__atalhos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.cartao__talhoes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.grupo-area {
+  background-color: var(--cds-layer-02);
+  border: 1px solid var(--cds-border-subtle);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.grupo-area__titulo {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--cds-info-text);
+}
+
+.grupo-area__lista,
+.cartao__aplicadores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.625rem;
+}
+
+/* Grade de Cadastros do Administrador */
+.grade-cadastros {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 56rem) {
+  .grade-cadastros {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cartao-cadastro {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  border-top: 3px solid var(--cds-interactive);
+}
+
+.cartao-cadastro__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--cds-border-subtle);
+}
+
+.lista-itens-cadastro {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--cds-border-subtle);
+  background-color: var(--cds-layer-02);
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.item-cadastro {
+  padding: 0.5rem 0.75rem;
+  font-size: 1rem;
+  color: var(--cds-text-primary);
+  border-bottom: 1px solid var(--cds-layer-accent-01);
+}
+
+.item-cadastro:last-child {
+  border-bottom: 0;
+}
+
+.item-cadastro--vazio {
+  color: var(--cds-text-secondary);
+}
+
 [hidden] { display: none !important; }
 ''';
