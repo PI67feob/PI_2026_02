@@ -32,7 +32,17 @@ O que o código já faz:
    Fica na aba "Compras e Notas" do painel (`dart run bin/painel.dart`). Detalhes em
    [`docs/notas_fiscais/LEIA-ME.md`](docs/notas_fiscais/LEIA-ME.md).
 
-6. **Recebe aplicações anotadas no celular** (`dart run bin/campo.dart`): o trabalhador
+6. **Controla as despesas e os cheques** (a planilha "Controle de despesas da fazenda"):
+   cheques aguardando desconto, baixa de cheque, despesas do mês, contas vencendo e
+   comparativo mês a mês. Opção 13 do menu (`dart run bin/caderno.dart`). Detalhes em
+   [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md).
+
+7. **Consulta a folha de pagamento** (abas "Folha" da planilha): quanto pagar a cada
+   funcionário no fechamento, prazos, guias, custo e histórico por pessoa. Opção 14 do
+   menu. Tem salário: fica só no computador ou num banco separado com usuário próprio.
+   Detalhes em [`docs/folha/LEIA-ME.md`](docs/folha/LEIA-ME.md).
+
+8. **Recebe aplicações anotadas no celular** (`dart run bin/campo.dart`): o trabalhador
    anota no celular, mesmo sem sinal, e o lançamento fica pendente até o administrador
    aprovar; só o aprovado vira aplicação e conta no estoque. Detalhes em
    [`docs/campo/LEIA-ME.md`](docs/campo/LEIA-ME.md).

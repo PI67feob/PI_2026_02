@@ -5,6 +5,8 @@ import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
+import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -52,6 +54,7 @@ Future<void> main(List<String> argumentos) async {
   final abrirWeb = argumentos.contains('--web');
 
   ResultadoInicializacaoBanco? inicio;
+  InicioFolha? folha;
   ServidorPainel? servidorWeb;
   try {
     if (tentarMysql) {
@@ -81,6 +84,8 @@ Future<void> main(List<String> argumentos) async {
       await encerrar.future;
       return;
     }
+    // A folha (salários) usa um usuário próprio do banco, nunca o do app.
+    folha = await abrirRepositorioDaFolha(tentarMysql: tentarMysql);
     await MenuCaderno(
       inicio.repositorios,
       terminal,
@@ -88,6 +93,10 @@ Future<void> main(List<String> argumentos) async {
       // Compras (planilha de notas): no MySQL se conectado; senão em
       // dados/notas_fiscais.csv, para não sumirem ao fechar.
       compras: escolherRepositorioDeCompras(inicio.conexao),
+      // Despesas e cheques: no MySQL se conectado; senão em dados/despesas/.
+      despesas: escolherRepositorioDeDespesas(inicio.conexao),
+      folha: folha.repositorio,
+      avisoFolha: folha.aviso,
     ).executar();
   } on PersistenciaException catch (erro) {
     stderr.writeln('\nFALHOU: ${erro.mensagem}');
@@ -101,6 +110,7 @@ Future<void> main(List<String> argumentos) async {
   } finally {
     await servidorWeb?.fechar();
     await inicio?.conexao?.fechar();
+    await folha?.conexao?.fechar();
   }
 }
 
@@ -125,7 +135,8 @@ Menu do Caderno de Campo.
 Uso:
   dart run bin/caderno.dart                dados em memória (somem ao sair);
                                            as compras/notas ficam em
-                                           dados/notas_fiscais.csv
+                                           dados/notas_fiscais.csv e as
+                                           despesas em dados/despesas/
   dart run bin/caderno.dart --mysql        tenta MySQL da AWS (abre local se offline)
   dart run bin/caderno.dart --web          abre o Painel Web Rural no navegador
   dart run bin/caderno.dart --mysql --exigir-mysql   falha se AWS estiver offline

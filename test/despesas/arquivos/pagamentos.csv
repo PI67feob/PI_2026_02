@@ -1,0 +1,7 @@
+Qual conta está pagando?,Como pagou?,Valor pago (R$),Data do pagamento (ou da entrega do cheque),Nº do cheque,Quem recebeu o cheque,Dia em que o cheque foi descontado,Mês em que saiu do banco (automático),Situação (automático),Aviso (automático),Dias com o cheque (automático),Conta (automático),Tipo (automático),Observação
+Drone | 2026-10,Cheque,"R$ 1.000,00",05/10/2026,100001,Fulano Drone,,,⏳ Cheque aguardando desconto,✓ OK,67,Drone,Variável,
+Compras | 2026-11,Cheque,"R$ 200,00",20/11/2026,100002,compras,02/12/2026,dez./2026,Cheque descontado,✓ OK,12,Compras,Variável,
+Compras | 2026-11,Cheque,"R$ 400,00",20/11/2026,100003,compras,,,⏳ Cheque aguardando desconto,✓ OK,21,Compras,Variável,
+Compras | 2026-11,Pix,"R$ 50,00",21/11/2026,,Loja exemplo,,nov./2026,Pago,✓ OK,,Compras,Variável,troco
+,,,,,,,,,✓ OK,,,,
+Salários | 2026-12,Cheque,"R$ 80,00",01/12/2026,100003,Ciclano,,,,,,,,

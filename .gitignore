@@ -19,5 +19,13 @@ global-bundle.pem
 # Sistema
 .DS_Store
 
-# Compras guardadas pelo app sem banco (dados reais da fazenda)
+# Compras e despesas guardadas pelo app sem banco (dados reais da fazenda)
 dados/
+
+# Folha de pagamento: tem salário dos funcionários (LGPD). Nunca versionar,
+# em pasta nenhuma. Arquivos de teste da folha usam outro nome e dados
+# inventados.
+*folha*.csv
+*Folha*.csv
+*holerite*
+*Holerite*

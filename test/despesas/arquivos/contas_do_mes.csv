@@ -1,0 +1,7 @@
+Conta e mês (automático),Qual conta?,Mês da conta,Valor da conta (R$),Vence em,Tipo (automático),Já pago (automático),Falta pagar (automático),Situação (automático),Aviso (automático),Observação
+Drone | 2026-10,Drone,out./2026,"R$ 1.000,00",05/10/2026,Variável,"R$ 1.000,00","R$ 0,00",✅ Paga,✓ OK,Drone exemplo
+Compras | 2026-11,Compras,nov./2026,"R$ 600,00",20/11/2026,Variável,"R$ 600,00","R$ 0,00",✅ Paga,✓ OK,
+Aluguel | 2026-12,Aluguel,dez./2026,"R$ 400,00",10/12/2026,Fixa,"R$ 0,00","R$ 400,00",Vencida,✓ OK,
+Combustível | 2026-12,Combustível,dez./2026,"R$ 300,00",15/12/2026,Variável,"R$ 0,00","R$ 300,00",Em aberto,✓ OK,
+,,,,,,,,,✓ OK,
+Viagens | 2026-12,Viagens,mês errado,"R$ 50,00",,,,,,,

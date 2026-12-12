@@ -1,0 +1,372 @@
+/// As contas que a planilha de despesas faz com fórmulas, feitas em Dart.
+///
+/// Nada aqui grava: são funções que recebem os [DadosDespesas] e devolvem o
+/// que as telas mostram (situação de cada conta, cheques parados, comparativo
+/// mês a mês, conferência de erros).
+library;
+
+import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
+
+/// Dias de cheque parado a partir dos quais a tela chama atenção.
+const int diasChequeAtencao = 30;
+
+/// Dias de cheque parado a partir dos quais a tela avisa que é muito tempo.
+const int diasChequeMuitoTempo = 60;
+
+/// A diferença abaixo disso (meio centavo) conta como zero.
+const double _tolerancia = 0.005;
+
+/// Dias inteiros entre duas datas (sem ligar para o horário).
+int diasEntre(DateTime de, DateTime ate) {
+  final a = DateTime.utc(de.year, de.month, de.day);
+  final b = DateTime.utc(ate.year, ate.month, ate.day);
+  return b.difference(a).inDays;
+}
+
+/// Como está uma linha de "Contas do mês".
+enum EstadoConta {
+  paga('Paga'),
+  pagaAMais('Paga a mais'),
+  parcial('Paga em parte'),
+  vencida('Vencida'),
+  aberta('Em aberto');
+
+  final String texto;
+
+  const EstadoConta(this.texto);
+}
+
+/// Uma linha de "Contas do mês" com as colunas automáticas calculadas.
+class SituacaoConta {
+  final ContaDoMes conta;
+  final TipoConta? tipo;
+  final double pago;
+  final EstadoConta estado;
+
+  /// O que a aba mostra em "Aviso", ou vazio se está tudo certo.
+  final String aviso;
+
+  const SituacaoConta(
+    this.conta,
+    this.tipo,
+    this.pago,
+    this.estado,
+    this.aviso,
+  );
+
+  /// Quanto falta pagar (nunca negativo).
+  double get falta {
+    final f = conta.valor - pago;
+    return f > _tolerancia ? centavos(f) : 0;
+  }
+}
+
+/// Calcula "Já pago", "Falta pagar", "Situação" e "Aviso" de uma conta.
+SituacaoConta situacaoDaConta(
+  DadosDespesas dados,
+  ContaDoMes conta,
+  DateTime hoje,
+) {
+  final cadastro = dados.conta(conta.conta);
+  final pago = centavos(
+    dados.pagamentosDe(conta).fold(0.0, (soma, p) => soma + p.valor),
+  );
+  final diferenca = conta.valor - pago;
+  final EstadoConta estado;
+  if (diferenca.abs() <= _tolerancia) {
+    estado = EstadoConta.paga;
+  } else if (diferenca < 0) {
+    estado = EstadoConta.pagaAMais;
+  } else if (conta.vencimento != null &&
+      diasEntre(conta.vencimento!, hoje) > 0) {
+    estado = EstadoConta.vencida;
+  } else if (pago > _tolerancia) {
+    estado = EstadoConta.parcial;
+  } else {
+    estado = EstadoConta.aberta;
+  }
+  final avisos = <String>[
+    if (cadastro == null) 'conta fora do cadastro',
+    if (estado == EstadoConta.pagaAMais)
+      'pagamentos passam a conta em ${reais(-diferenca)}',
+  ];
+  return SituacaoConta(conta, cadastro?.tipo, pago, estado, avisos.join('; '));
+}
+
+/// A situação de todas as contas de um mês, na ordem do nome da conta.
+List<SituacaoConta> despesasDoMes(
+  DadosDespesas dados,
+  Competencia mes,
+  DateTime hoje,
+) {
+  final contas = [
+    for (final c in dados.contasDoMes)
+      if (c.mes == mes) situacaoDaConta(dados, c, hoje),
+  ];
+  contas.sort(
+    (a, b) => normalizar(a.conta.conta).compareTo(normalizar(b.conta.conta)),
+  );
+  return contas;
+}
+
+/// Os meses que têm alguma conta, do mais antigo para o mais novo.
+List<Competencia> mesesComContas(DadosDespesas dados) {
+  return {for (final c in dados.contasDoMes) c.mes}.toList()..sort();
+}
+
+/// Um cheque que ainda não caiu, com há quantos dias foi entregue.
+class ChequeAguardando {
+  final Pagamento pagamento;
+
+  /// Null quando o cheque está sem data de entrega.
+  final int? dias;
+
+  const ChequeAguardando(this.pagamento, this.dias);
+
+  bool get muitoTempo => (dias ?? 0) >= diasChequeMuitoTempo;
+  bool get atencao => (dias ?? 0) >= diasChequeAtencao;
+}
+
+/// Os cheques aguardando desconto, do mais antigo para o mais novo.
+List<ChequeAguardando> chequesAguardando(DadosDespesas dados, DateTime hoje) {
+  final lista = [
+    for (final p in dados.pagamentos)
+      if (p.chequeAguardando)
+        ChequeAguardando(p, p.data == null ? null : diasEntre(p.data!, hoje)),
+  ];
+  lista.sort((a, b) => (b.dias ?? -1).compareTo(a.dias ?? -1));
+  return lista;
+}
+
+/// Uma conta que passou do vencimento ou vence logo, e ainda falta pagar.
+class Vencimento {
+  final SituacaoConta situacao;
+
+  /// Negativo: venceu há tantos dias. Zero: vence hoje.
+  final int diasParaVencer;
+
+  const Vencimento(this.situacao, this.diasParaVencer);
+
+  bool get atrasada => diasParaVencer < 0;
+}
+
+/// As contas com algo a pagar que venceram ou vencem nos próximos [dias]
+/// dias, da mais atrasada para a que vence por último.
+List<Vencimento> vencimentos(
+  DadosDespesas dados,
+  DateTime hoje, {
+  int dias = 7,
+}) {
+  final lista = <Vencimento>[];
+  for (final c in dados.contasDoMes) {
+    if (c.vencimento == null) {
+      continue;
+    }
+    final s = situacaoDaConta(dados, c, hoje);
+    final faltam = diasEntre(hoje, c.vencimento!);
+    if (s.falta > 0 && faltam <= dias) {
+      lista.add(Vencimento(s, faltam));
+    }
+  }
+  lista.sort((a, b) => a.diasParaVencer.compareTo(b.diasParaVencer));
+  return lista;
+}
+
+/// Uma linha do comparativo: a conta (ou o tipo) e quanto saiu em cada mês.
+class LinhaComparativo {
+  final String nome;
+
+  /// 12 posições, janeiro a dezembro.
+  final List<double> meses;
+
+  LinhaComparativo(this.nome) : meses = List.filled(12, 0);
+
+  double get total => meses.fold(0.0, (a, b) => a + b);
+}
+
+/// O comparativo de um ano, como a aba "Comparativo" da planilha.
+class Comparativo {
+  final int ano;
+  final List<LinhaComparativo> porConta;
+  final List<LinhaComparativo> porTipo;
+  final LinhaComparativo total;
+
+  /// Cheques do ano ainda sem desconto: não entram em mês nenhum.
+  final double chequesSemDesconto;
+
+  const Comparativo(
+    this.ano,
+    this.porConta,
+    this.porTipo,
+    this.total,
+    this.chequesSemDesconto,
+  );
+}
+
+/// Quanto saiu do banco em cada mês do [ano], por conta e por tipo.
+///
+/// É "por caixa", como a planilha: o pagamento entra no mês em que o
+/// dinheiro saiu do banco, e cheque só entra no mês em que foi descontado.
+Comparativo comparativoDoAno(DadosDespesas dados, int ano) {
+  final porConta = <String, LinhaComparativo>{};
+  final porTipo = <String, LinhaComparativo>{};
+  for (final c in dados.contas) {
+    porConta[normalizar(c.nome)] = LinhaComparativo(c.nome);
+  }
+  for (final t in TipoConta.values) {
+    porTipo[t.texto] = LinhaComparativo(t.texto);
+  }
+  final total = LinhaComparativo('Total');
+  var semDesconto = 0.0;
+  for (final p in dados.pagamentos) {
+    final saiu = p.saiuDoBanco;
+    if (saiu == null) {
+      if (p.chequeAguardando && (p.data?.year ?? p.mesDaConta.ano) == ano) {
+        semDesconto += p.valor;
+      }
+      continue;
+    }
+    if (saiu.year != ano) {
+      continue;
+    }
+    final i = saiu.month - 1;
+    final linha = porConta.putIfAbsent(
+      normalizar(p.conta),
+      () => LinhaComparativo(p.conta),
+    );
+    linha.meses[i] += p.valor;
+    final tipo = dados.conta(p.conta)?.tipo.texto ?? 'Sem cadastro';
+    porTipo.putIfAbsent(tipo, () => LinhaComparativo(tipo)).meses[i] += p.valor;
+    total.meses[i] += p.valor;
+  }
+  final contas = porConta.values.toList()
+    ..sort((a, b) => normalizar(a.nome).compareTo(normalizar(b.nome)));
+  return Comparativo(
+    ano,
+    contas,
+    porTipo.values.toList(),
+    total,
+    centavos(semDesconto),
+  );
+}
+
+/// O que a coluna "Situação (automático)" de "Pagamentos" mostra.
+String situacaoDoPagamento(Pagamento p) {
+  if (!p.eCheque) {
+    return 'Pago';
+  }
+  return p.dataDesconto == null
+      ? 'Cheque aguardando desconto'
+      : 'Cheque descontado';
+}
+
+/// Dias com o cheque: da entrega até o desconto, ou até [hoje] se ainda não
+/// caiu. Null para o que não é cheque ou cheque sem data.
+int? diasComCheque(Pagamento p, DateTime hoje) {
+  if (!p.eCheque || p.data == null) {
+    return null;
+  }
+  return diasEntre(p.data!, p.dataDesconto ?? hoje);
+}
+
+/// Os tipos de erro que a conferência acha.
+enum TipoProblemaDespesa {
+  chequeRepetido('Cheque com número repetido'),
+  chequeSemNumero('Cheque sem número'),
+  numeroSemCheque('Nº de cheque em pagamento que não é cheque'),
+  descontoAntes('Cheque descontado antes de ser entregue'),
+  semData('Pagamento sem data'),
+  semContaDoMes('Pagamento de uma conta que não está em "Contas do mês"'),
+  contaForaDoCadastro('Conta que não está no cadastro'),
+  contaRepetida('Conta lançada duas vezes no mesmo mês'),
+  pagoAMais('Pagamentos maiores que o valor da conta'),
+  chequeParado('Cheque há mais de $diasChequeMuitoTempo dias sem desconto');
+
+  final String titulo;
+
+  const TipoProblemaDespesa(this.titulo);
+}
+
+/// Um problema achado, com o texto para mostrar.
+class ProblemaDespesa {
+  final TipoProblemaDespesa tipo;
+  final String texto;
+
+  const ProblemaDespesa(this.tipo, this.texto);
+}
+
+String _descreverPagamento(Pagamento p) {
+  final data = p.data == null ? 'sem data' : dataBr(p.data!);
+  final cheque = p.eCheque ? 'cheque ${p.numeroCheque} ' : '';
+  return '$cheque${p.chave}, ${reais(p.valor)}, $data';
+}
+
+/// Procura os erros que o chat de planilhas mandava perguntar antes de lançar:
+/// número de cheque repetido, conta fora do cadastro, data faltando...
+List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
+  final problemas = <ProblemaDespesa>[];
+  void achou(TipoProblemaDespesa tipo, String texto) {
+    problemas.add(ProblemaDespesa(tipo, texto));
+  }
+
+  final porNumero = <String, List<Pagamento>>{};
+  for (final p in dados.pagamentos) {
+    final numero = p.numeroCheque.trim();
+    if (p.eCheque) {
+      if (numero.isEmpty) {
+        achou(TipoProblemaDespesa.chequeSemNumero, _descreverPagamento(p));
+      } else {
+        porNumero.putIfAbsent(numero, () => []).add(p);
+      }
+      if (p.data != null &&
+          p.dataDesconto != null &&
+          diasEntre(p.data!, p.dataDesconto!) < 0) {
+        achou(TipoProblemaDespesa.descontoAntes, _descreverPagamento(p));
+      }
+      final dias = diasComCheque(p, hoje);
+      if (p.chequeAguardando && dias != null && dias >= diasChequeMuitoTempo) {
+        achou(
+          TipoProblemaDespesa.chequeParado,
+          '${_descreverPagamento(p)} ($dias dias)',
+        );
+      }
+    } else if (numero.isNotEmpty) {
+      achou(TipoProblemaDespesa.numeroSemCheque, _descreverPagamento(p));
+    }
+    if (p.data == null) {
+      achou(TipoProblemaDespesa.semData, _descreverPagamento(p));
+    }
+    if (dados.contaDoMes(p.conta, p.mesDaConta) == null) {
+      achou(TipoProblemaDespesa.semContaDoMes, _descreverPagamento(p));
+    }
+  }
+  for (final e in porNumero.entries) {
+    if (e.value.length > 1) {
+      achou(
+        TipoProblemaDespesa.chequeRepetido,
+        'nº ${e.key}: ${e.value.length} lançamentos '
+        '(${e.value.map((p) => reais(p.valor)).join(', ')})',
+      );
+    }
+  }
+  final vistas = <String>{};
+  for (final c in dados.contasDoMes) {
+    if (dados.conta(c.conta) == null) {
+      achou(TipoProblemaDespesa.contaForaDoCadastro, c.chave);
+    }
+    final chave = '${normalizar(c.conta)}|${c.mes.iso}';
+    if (!vistas.add(chave)) {
+      achou(TipoProblemaDespesa.contaRepetida, c.chave);
+    }
+    final s = situacaoDaConta(dados, c, hoje);
+    if (s.estado == EstadoConta.pagaAMais) {
+      achou(
+        TipoProblemaDespesa.pagoAMais,
+        '${c.chave}: conta ${reais(c.valor)}, pago ${reais(s.pago)}',
+      );
+    }
+  }
+  return problemas;
+}

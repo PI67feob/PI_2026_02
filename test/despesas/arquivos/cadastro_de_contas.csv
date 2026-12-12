@@ -1,0 +1,6 @@
+Nome da conta,Tipo,Ainda em uso?,Observação
+Aluguel,Fixa,TRUE,
+Combustível,Variável,TRUE,Posto exemplo
+Compras,Variável,TRUE,
+Drone,Variável,FALSE,
+,,,
