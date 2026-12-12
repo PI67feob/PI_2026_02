@@ -1009,13 +1009,15 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
   display: none !important;
 }
 
+.cds--tag,
 .cds--tag.cc-tag-full {
-  max-inline-size: 100%;
+  max-inline-size: none;
   height: auto;
   min-height: 1.75rem;
   padding-block: 0.125rem;
 }
 
+.cds--tag .cds--tag__label,
 .cds--tag.cc-tag-full .cds--tag__label {
   max-inline-size: none;
   overflow: visible;

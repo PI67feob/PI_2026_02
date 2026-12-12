@@ -108,7 +108,7 @@ Future<bool> tentarServirAtivoCarbon(HttpRequest req, String caminho) async {
   req.response.headers.set(HttpHeaders.contentTypeHeader, spec.contentType);
   req.response.headers.set(
     HttpHeaders.cacheControlHeader,
-    'public, max-age=3600',
+    'public, max-age=0, must-revalidate',
   );
   req.response.headers.contentLength = bytes.length;
   if (req.method == 'GET') {
