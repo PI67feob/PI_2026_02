@@ -120,6 +120,11 @@ void main() {
     expect(html, contains('Compras da fazenda'));
     expect(html, contains('NF por tipo'));
     expect(html, contains('href="#nf-tipo"'));
+    expect(html, contains('Mês passado'));
+    expect(html, contains('value="mes-1">Janeiro'));
+    expect(html, contains('value="mes-3">Março'));
+    expect(html, contains('value="mes-12">Dezembro'));
+    expect(html, contains('Escolher mês e ano…'));
     expect(html, contains('cds--g10'));
     expect(html, contains('cds--header'));
     expect(html, isNot(contains('fonts.googleapis.com')));

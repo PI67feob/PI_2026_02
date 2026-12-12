@@ -183,6 +183,9 @@ void main() {
     expect(compras.corpo, contains('Compras da fazenda'));
     expect(compras.corpo, contains('NF por tipo'));
     expect(compras.corpo, contains('href="#nf-tipo"'));
+    expect(compras.corpo, contains('Mês passado'));
+    expect(compras.corpo, contains('value="mes-1">Janeiro'));
+    expect(compras.corpo, contains('value="mes-12">Dezembro'));
     expect(compras.corpo, contains('cds--g10'));
     expect(compras.corpo, contains('cds--header'));
     expect(compras.corpo, contains('Nova Aplicação'));

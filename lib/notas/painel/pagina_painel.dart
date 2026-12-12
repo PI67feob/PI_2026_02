@@ -36,16 +36,54 @@ ${renderizarCabecalhoCarbon(abaAtiva: 'compras')}
       </p>
     </div>
     <div class="cc-period-bar">
-      <div class="cc-field" style="margin-bottom:0;min-width:12.5rem">
+      <div class="cc-field" style="margin-bottom:0;min-width:14.5rem">
         <label class="cds--label" for="periodo">Período</label>
         <select id="periodo" class="cc-select cc-select--light">
-          <option value="tudo">Tudo</option>
-          <option value="ano">Este ano</option>
-          <option value="anoPassado">Ano passado</option>
-          <option value="doze">Últimos 12 meses</option>
-          <option value="mes">Este mês</option>
-          <option value="datas">Escolher datas…</option>
+          <optgroup label="Períodos rápidos">
+            <option value="tudo">Tudo</option>
+            <option value="mes">Este mês</option>
+            <option value="mesPassado">Mês passado</option>
+            <option value="ano">Este ano</option>
+            <option value="anoPassado">Ano passado</option>
+            <option value="doze">Últimos 12 meses</option>
+          </optgroup>
+          <optgroup id="grupoMesesAno" label="Meses deste ano">
+            <option value="mes-1">Janeiro</option>
+            <option value="mes-2">Fevereiro</option>
+            <option value="mes-3">Março</option>
+            <option value="mes-4">Abril</option>
+            <option value="mes-5">Maio</option>
+            <option value="mes-6">Junho</option>
+            <option value="mes-7">Julho</option>
+            <option value="mes-8">Agosto</option>
+            <option value="mes-9">Setembro</option>
+            <option value="mes-10">Outubro</option>
+            <option value="mes-11">Novembro</option>
+            <option value="mes-12">Dezembro</option>
+          </optgroup>
+          <optgroup id="grupoOutrosMeses" label="Meses anteriores com compras" hidden></optgroup>
+          <optgroup label="Personalizado">
+            <option value="outroMes">Escolher mês e ano…</option>
+            <option value="datas">Escolher datas…</option>
+          </optgroup>
         </select>
+      </div>
+      <div class="cc-period-dates" id="seletorMesAno">
+        <select id="mesEscolhido" class="cc-select cc-select--light" style="width:auto" aria-label="Mês">
+          <option value="1">Janeiro</option>
+          <option value="2">Fevereiro</option>
+          <option value="3">Março</option>
+          <option value="4">Abril</option>
+          <option value="5">Maio</option>
+          <option value="6">Junho</option>
+          <option value="7">Julho</option>
+          <option value="8">Agosto</option>
+          <option value="9">Setembro</option>
+          <option value="10">Outubro</option>
+          <option value="11">Novembro</option>
+          <option value="12">Dezembro</option>
+        </select>
+        <select id="anoEscolhido" class="cc-select cc-select--light" style="width:auto" aria-label="Ano"></select>
       </div>
       <div class="cc-period-dates" id="datas">
         <input type="date" id="inicio" class="cc-input cc-input--light" style="width:auto" aria-label="Primeiro dia">
@@ -123,14 +161,41 @@ function kpiTile(rotulo, valor, ajuda = '', cor = 'purple') {
   </div>`;
 }
 
+const nomesMeses = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+];
+let anoReferenciaMeses = new Date().getFullYear();
+
+function intervaloMes(ano, mes1a12) {
+  const d = new Date(Date.UTC(ano, mes1a12 - 1, 1));
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  return {
+    inicio: iso(new Date(Date.UTC(y, m, 1))),
+    fim: iso(new Date(Date.UTC(y, m + 1, 0))),
+    nome: `${nomesMeses[m]} de ${y}`,
+  };
+}
+
 function periodo() {
   const hoje = new Date(), a = hoje.getFullYear(), m = hoje.getMonth();
   const loc = (y, mo, d) => iso(new Date(Date.UTC(y, mo, d)));
-  switch ($('#periodo').value) {
+  const val = $('#periodo').value;
+  if (val.startsWith('mes-')) {
+    return intervaloMes(anoReferenciaMeses, Number(val.slice(4)));
+  }
+  if (val.startsWith('ym:')) {
+    const [y, mo] = val.slice(3).split('-').map(Number);
+    return intervaloMes(y, mo);
+  }
+  switch (val) {
     case 'ano': return { inicio: loc(a, 0, 1), fim: loc(a, 11, 31), nome: 'Ano de ' + a };
     case 'anoPassado': return { inicio: loc(a - 1, 0, 1), fim: loc(a - 1, 11, 31), nome: 'Ano de ' + (a - 1) };
     case 'doze': return { inicio: loc(a, m - 11, 1), fim: loc(a, m + 1, 0), nome: 'Últimos 12 meses' };
-    case 'mes': return { inicio: loc(a, m, 1), fim: loc(a, m + 1, 0), nome: 'Este mês' };
+    case 'mes': return intervaloMes(a, m + 1);
+    case 'mesPassado': return intervaloMes(a, m);
+    case 'outroMes': return intervaloMes(Number($('#anoEscolhido').value) || a, Number($('#mesEscolhido').value) || (m + 1));
     case 'datas': return { inicio: $('#inicio').value, fim: $('#fim').value };
     default: return {};
   }
@@ -1009,16 +1074,82 @@ function mostrarPreviaXml(notas) {
   };
 }
 
+function preencherAnosDisponiveis(mesesGlobais) {
+  const anoAtual = new Date().getFullYear();
+  const anos = new Set([anoAtual, anoAtual - 1]);
+  for (const gm of mesesGlobais) {
+    if (gm.ano) anos.add(gm.ano);
+  }
+  const ordenados = [...anos].sort((a, b) => b - a);
+  const selAno = $('#anoEscolhido');
+  const anterior = Number(selAno.value);
+  selAno.innerHTML = ordenados.map(y => `<option value="${y}">${y}</option>`).join('');
+  selAno.value = ordenados.includes(anterior) ? String(anterior) : String(anoReferenciaMeses);
+}
+
+function atualizarOpcoesMensais(mesesGlobais) {
+  const selPeriodo = $('#periodo');
+  const valorAnterior = selPeriodo.value;
+  const anoAtual = new Date().getFullYear();
+  const comCompras = mesesGlobais.filter(gm => gm.compras > 0);
+  const anosComCompras = [...new Set(comCompras.map(gm => gm.ano))].sort((a, b) => b - a);
+  anoReferenciaMeses = comCompras.some(gm => gm.ano === anoAtual)
+    ? anoAtual
+    : (anosComCompras[0] ?? anoAtual);
+
+  const contagemAnoRef = new Map();
+  for (const gm of comCompras) {
+    if (gm.ano === anoReferenciaMeses) {
+      contagemAnoRef.set(gm.mes, gm.compras);
+    }
+  }
+
+  const grupoAno = $('#grupoMesesAno');
+  grupoAno.label = `Meses de ${anoReferenciaMeses}`;
+  for (let i = 1; i <= 12; i++) {
+    const opt = grupoAno.querySelector(`option[value="mes-${i}"]`);
+    if (!opt) continue;
+    const qtdCompras = contagemAnoRef.get(i) || 0;
+    const sufixo = qtdCompras ? ` (${qtdCompras} ${qtdCompras === 1 ? 'compra' : 'compras'})` : '';
+    opt.textContent = `${nomesMeses[i - 1]} / ${anoReferenciaMeses}${sufixo}`;
+  }
+
+  const outros = comCompras
+    .filter(gm => gm.ano !== anoReferenciaMeses)
+    .sort((a, b) => (b.ano - a.ano) || (b.mes - a.mes));
+  const grupoOutros = $('#grupoOutrosMeses');
+  if (outros.length) {
+    grupoOutros.innerHTML = outros.map(gm => {
+      const mPad = String(gm.mes).padStart(2, '0');
+      const sufixo = `${gm.compras} ${gm.compras === 1 ? 'compra' : 'compras'}`;
+      return `<option value="ym:${gm.ano}-${mPad}">${nomesMeses[gm.mes - 1]} / ${gm.ano} (${sufixo})</option>`;
+    }).join('');
+    grupoOutros.hidden = false;
+  } else {
+    grupoOutros.innerHTML = '';
+    grupoOutros.hidden = true;
+  }
+
+  preencherAnosDisponiveis(mesesGlobais);
+  if ([...selPeriodo.options].some(o => o.value === valorAnterior)) {
+    selPeriodo.value = valorAnterior;
+  }
+}
+
 async function carregarOrigem() {
   const el = $('#origem');
   const tag = el.closest('.cds--tag');
   try {
-    const r = await api('/api/resumo', {});
+    const [r, mesesGlobais] = await Promise.all([
+      api('/api/resumo', {}),
+      fetch('api/meses').then(resp => resp.ok ? resp.json() : []).catch(() => []),
+    ]);
     el.textContent = `${r.totalDeCompras} compras guardadas · dados em ${r.origem}`;
     if (tag) {
       tag.classList.remove('cds--tag--red');
       tag.classList.add('cds--tag--cool-gray');
     }
+    atualizarOpcoesMensais(Array.isArray(mesesGlobais) ? mesesGlobais : []);
   } catch (e) {
     el.textContent = 'Sem conexão com o programa.';
     if (tag) {
@@ -1039,10 +1170,16 @@ async function abrir() {
   try { await abas[aba](arg ? decodeURIComponent(arg) : ''); } catch (e) { erro(e); }
 }
 
+$('#mesEscolhido').value = String(new Date().getMonth() + 1);
+preencherAnosDisponiveis([]);
+
 $('#periodo').onchange = () => {
-  $('#datas').classList.toggle('is-open', $('#periodo').value === 'datas');
-  if ($('#periodo').value !== 'datas') abrir();
+  const val = $('#periodo').value;
+  $('#datas').classList.toggle('is-open', val === 'datas');
+  $('#seletorMesAno').classList.toggle('is-open', val === 'outroMes');
+  if (val !== 'datas' || ($('#inicio').value && $('#fim').value)) abrir();
 };
+$('#mesEscolhido').onchange = $('#anoEscolhido').onchange = () => abrir();
 $('#inicio').onchange = $('#fim').onchange = () => { if ($('#inicio').value && $('#fim').value) abrir(); };
 addEventListener('hashchange', abrir);
 carregarOrigem();
