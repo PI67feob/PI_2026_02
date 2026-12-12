@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/aplicacao_service.dart';
@@ -16,6 +17,7 @@ class CorrecaoLancamento {
   final DateTime? data;
   final int? operacaoId;
   final int? aplicadorId;
+  final List<int>? aplicadorIds;
   final List<int>? talhaoIds;
   final List<ItemLancamento>? itens;
 
@@ -23,9 +25,15 @@ class CorrecaoLancamento {
     this.data,
     this.operacaoId,
     this.aplicadorId,
+    this.aplicadorIds,
     this.talhaoIds,
     this.itens,
   });
+
+  /// Equipamentos efetivos da correção (`aplicadorIds` tem precedência sobre
+  /// `aplicadorId`).
+  List<int>? get aplicadorIdsEfetivos =>
+      aplicadorIds ?? (aplicadorId == null ? null : [aplicadorId!]);
 }
 
 /// Dose calculada para um produto do lançamento.
@@ -88,7 +96,9 @@ class AprovacaoService {
   /// `RegistroNaoEncontradoException` para id que não existe.
   Future<LancamentoCampo> receber(LancamentoCampo lancamento) async {
     await _repos.operacoes.exigirPorId(lancamento.operacaoId, 'operação');
-    await _repos.aplicadores.exigirPorId(lancamento.aplicadorId, 'equipamento');
+    for (final id in lancamento.aplicadorIds) {
+      await _repos.aplicadores.exigirPorId(id, 'equipamento');
+    }
     for (final id in lancamento.talhaoIds) {
       await _repos.talhoes.exigirPorId(id, 'talhão');
     }
@@ -107,10 +117,21 @@ class AprovacaoService {
   }) async {
     final area = await _area(correcao.talhaoIds ?? lancamento.talhaoIds);
     final itens = correcao.itens ?? lancamento.itens;
-    final aplicador = await _repos.aplicadores.buscarPorId(
-      correcao.aplicadorId ?? lancamento.aplicadorId,
-    );
-    final capacidade = aplicador?.capacidadeMaximaL;
+    final idsAplicadores =
+        (correcao.aplicadorIdsEfetivos ?? lancamento.aplicadorIds)
+            .toSet()
+            .toList();
+    if (idsAplicadores.isEmpty) {
+      throw DadoInvalidoException(
+        'equipamentos',
+        'escolha ao menos um equipamento',
+      );
+    }
+    final aplicadores = <Aplicador?>[
+      for (final aid in idsAplicadores)
+        await _repos.aplicadores.buscarPorId(aid),
+    ];
+    final capacidade = _capacidadeUniformeL(aplicadores);
     final tanques = lancamento.tanques;
     return SugestaoAprovacao(
       areaTotalHa: area,
@@ -145,6 +166,20 @@ class AprovacaoService {
   }) async {
     _exigirAdministrador(administrador);
     final lancamento = await _exigirPendente(id);
+    final idsAplicadores =
+        (correcao.aplicadorIdsEfetivos ?? lancamento.aplicadorIds)
+            .toSet()
+            .toList();
+    if (idsAplicadores.isEmpty) {
+      throw DadoInvalidoException(
+        'equipamentos',
+        'escolha ao menos um equipamento',
+      );
+    }
+    final aplicadores = <Aplicador>[
+      for (final aid in idsAplicadores)
+        await _repos.aplicadores.exigirPorId(aid, 'equipamento'),
+    ];
     final sugestao = await sugerir(lancamento, correcao: correcao);
 
     final doses = <DoseInformada>[];
@@ -171,12 +206,12 @@ class AprovacaoService {
     final resultado = await _servicoAplicacao().registrar(
       data: correcao.data ?? lancamento.data,
       operacaoId: correcao.operacaoId ?? lancamento.operacaoId,
-      aplicadorId: correcao.aplicadorId ?? lancamento.aplicadorId,
+      aplicadorId: idsAplicadores.first,
       talhaoIds: correcao.talhaoIds ?? lancamento.talhaoIds,
       doses: doses,
       taxaLitrosPorHa: taxaLitrosPorHa,
       horasAteChuva: lancamento.horasAteChuva,
-      observacao: _observacao(lancamento, autor),
+      observacao: _observacao(lancamento, autor, aplicadores),
     );
 
     lancamento
@@ -259,14 +294,41 @@ class AprovacaoService {
     }
   }
 
-  static String _observacao(LancamentoCampo l, UsuarioCampo? autor) {
+  static double? _capacidadeUniformeL(List<Aplicador?> aplicadores) {
+    if (aplicadores.isEmpty || aplicadores.any((a) => a == null)) {
+      return null;
+    }
+    final primeira = aplicadores.first!.capacidadeMaximaL;
+    if (primeira == null) {
+      return null;
+    }
+    for (final a in aplicadores.skip(1)) {
+      if (a!.capacidadeMaximaL != primeira) {
+        return null;
+      }
+    }
+    return primeira;
+  }
+
+  static String _observacao(
+    LancamentoCampo l,
+    UsuarioCampo? autor,
+    List<Aplicador> aplicadores,
+  ) {
     final partes = [
       'Celular #${l.id}${autor == null ? '' : ' (${autor.nome})'}',
+      if (aplicadores.length > 1)
+        'Equipamentos: ${aplicadores.map(_nomeCurtoAplicador).join(', ')}',
       if (l.tanques != null) '${_numero(l.tanques!)} tanque(s)',
       ?l.observacao,
     ];
     final texto = partes.join(' - ');
     return texto.length <= 255 ? texto : '${texto.substring(0, 252)}...';
+  }
+
+  static String _nomeCurtoAplicador(Aplicador a) {
+    final modelo = a.modelo;
+    return modelo == null ? a.tipo : '${a.tipo} $modelo';
   }
 
   static String _numero(double v) =>

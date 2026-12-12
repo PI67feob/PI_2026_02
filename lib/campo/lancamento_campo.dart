@@ -98,8 +98,11 @@ class LancamentoCampo extends Entidade {
   /// Tipo de trabalho (pulverização, adubação...).
   final int operacaoId;
 
-  /// Equipamento usado.
-  final int aplicadorId;
+  /// Equipamentos usados na operação (ao menos um).
+  final List<int> aplicadorIds;
+
+  /// Equipamento principal usado (primeiro da lista), para compatibilidade.
+  int get aplicadorId => aplicadorIds.first;
 
   /// Talhões onde aplicou (ao menos um).
   final List<int> talhaoIds;
@@ -135,13 +138,14 @@ class LancamentoCampo extends Entidade {
   int? aplicacaoId;
 
   /// Cria o lançamento. Lança [DadoInvalidoException] se faltar código,
-  /// talhão ou produto, ou se um número for negativo.
+  /// equipamento, talhão ou produto, ou se um número for negativo.
   LancamentoCampo({
     required String codigo,
     required this.usuarioId,
     required DateTime data,
     required this.operacaoId,
-    required this.aplicadorId,
+    int? aplicadorId,
+    List<int>? aplicadorIds,
     required List<int> talhaoIds,
     required List<ItemLancamento> itens,
     required this.enviadoEm,
@@ -156,9 +160,19 @@ class LancamentoCampo extends Entidade {
     super.id,
   }) : codigo = _codigoValido(codigo),
        data = DateTime(data.year, data.month, data.day),
+       aplicadorIds = List.unmodifiable(
+         (aplicadorIds ?? (aplicadorId == null ? const <int>[] : [aplicadorId]))
+             .toSet(),
+       ),
        talhaoIds = List.unmodifiable(talhaoIds.toSet()),
        itens = List.unmodifiable(itens),
        observacao = textoOpcional(observacao) {
+    if (this.aplicadorIds.isEmpty) {
+      throw DadoInvalidoException(
+        'equipamentos',
+        'escolha ao menos um equipamento',
+      );
+    }
     if (this.talhaoIds.isEmpty) {
       throw DadoInvalidoException('talhões', 'escolha ao menos um talhão');
     }

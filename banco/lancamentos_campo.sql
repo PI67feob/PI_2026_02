@@ -91,6 +91,24 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_talhao (
 );
 
 -- ------------------------------------------------------------
+-- LANCAMENTO_CAMPO_APLICADOR: equipamentos do lançamento (N:N).
+-- Uma operação no campo pode usar mais de um aplicador.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lancamento_campo_aplicador (
+    id_lancamento_campo INT NOT NULL,
+    id_aplicador        INT NOT NULL,
+
+    CONSTRAINT pk_lancamento_campo_aplicador
+        PRIMARY KEY (id_lancamento_campo, id_aplicador),
+    CONSTRAINT fk_lcaplicador_lancamento
+        FOREIGN KEY (id_lancamento_campo)
+        REFERENCES lancamento_campo (id_lancamento_campo)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_lcaplicador_aplicador
+        FOREIGN KEY (id_aplicador) REFERENCES aplicador (id_aplicador)
+);
+
+-- ------------------------------------------------------------
 -- LANCAMENTO_CAMPO_ITEM: produtos e quanto foi gasto no total.
 -- id_insumo fica vazio quando o produto ainda não estava no
 -- cadastro; aí produto_outro guarda o nome que o trabalhador

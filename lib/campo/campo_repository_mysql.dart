@@ -86,6 +86,13 @@ class CampoRepositoryMysql implements CampoRepository {
             {'l': id, 't': talhao},
           );
         }
+        for (final aplicador in lancamento.aplicadorIds) {
+          await t.execute(
+            'INSERT INTO lancamento_campo_aplicador '
+            '(id_lancamento_campo, id_aplicador) VALUES (:l, :a)',
+            {'l': id, 'a': aplicador},
+          );
+        }
         for (final item in lancamento.itens) {
           await inserirLinha(t, 'lancamento_campo_item', {
             'id_lancamento_campo': id,
@@ -187,6 +194,20 @@ class CampoRepositoryMysql implements CampoRepository {
       'WHERE id_lancamento_campo = :id ORDER BY id_talhao',
       {'id': id},
     );
+    final aplicadores = await conexao.execute(
+      'SELECT id_aplicador FROM lancamento_campo_aplicador '
+      'WHERE id_lancamento_campo = :id ORDER BY id_aplicador',
+      {'id': id},
+    );
+    final aplicadorPrincipal = inteiro(l['id_aplicador']);
+    final idsAplicadores = <int>[
+      for (final a in aplicadores.rows) inteiro(a.colByName('id_aplicador')),
+    ];
+    if (idsAplicadores.isEmpty) {
+      idsAplicadores.add(aplicadorPrincipal);
+    } else if (!idsAplicadores.contains(aplicadorPrincipal)) {
+      idsAplicadores.insert(0, aplicadorPrincipal);
+    }
     final itens = await conexao.execute(
       'SELECT * FROM lancamento_campo_item WHERE id_lancamento_campo = :id '
       'ORDER BY id_lancamento_campo_item',
@@ -198,7 +219,7 @@ class CampoRepositoryMysql implements CampoRepository {
       usuarioId: inteiro(l['id_usuario_campo']),
       data: DateTime.parse(l['data_aplicacao'].toString()),
       operacaoId: inteiro(l['id_operacao']),
-      aplicadorId: inteiro(l['id_aplicador']),
+      aplicadorIds: idsAplicadores,
       talhaoIds: [
         for (final t in talhoes.rows) inteiro(t.colByName('id_talhao')),
       ],
