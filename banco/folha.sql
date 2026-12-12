@@ -1,0 +1,108 @@
+-- ============================================================
+-- banco/folha.sql
+-- Tabelas da folha de pagamento (abas "Folha 2026"/"Folha 2025").
+--
+-- ATENÇÃO: salário é dado pessoal (LGPD). As tabelas ficam num banco
+-- (schema) separado, `fazenda_folha`, que só o usuário próprio da folha
+-- lê (modelo no fim deste arquivo). O usuário do aplicativo
+-- (agrogestor_app) tem acesso a caderno_fazenda.*, e por isso a folha
+-- NÃO fica dentro de caderno_fazenda.
+--
+-- Guardam só o que vem da contabilidade: um lançamento por funcionário
+-- e mês, as ocorrências e as guias do mês. Os resumos ("a pagar no
+-- fechamento", "total recebido", custo) são calculados pelo programa.
+--
+-- Pode rodar mais de uma vez (CREATE TABLE IF NOT EXISTS).
+-- Como rodar, na raiz do projeto, com as variáveis DB_* exportadas:
+--   dart run tool/aplicar_sql.dart banco/folha.sql
+-- ============================================================
+
+CREATE DATABASE IF NOT EXISTS fazenda_folha
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+
+USE fazenda_folha;
+
+CREATE TABLE IF NOT EXISTS folha_funcionario (
+    id_folha_funcionario INT          NOT NULL AUTO_INCREMENT,
+    nome                 VARCHAR(120) NOT NULL,
+    codigo               VARCHAR(20)  NOT NULL DEFAULT '',
+
+    CONSTRAINT pk_folha_funcionario PRIMARY KEY (id_folha_funcionario),
+    CONSTRAINT uq_folha_funcionario_nome UNIQUE (nome)
+);
+
+-- Uma linha = o holerite de um funcionário em um mês (tabela 6 da aba).
+-- O mês fica guardado como o dia 1 dele (2026-01-01 = janeiro de 2026).
+CREATE TABLE IF NOT EXISTS folha_lancamento (
+    id_folha_lancamento   INT           NOT NULL AUTO_INCREMENT,
+    id_folha_funcionario  INT           NOT NULL,
+    mes_referencia        DATE          NOT NULL,
+    cargo                 VARCHAR(80)   NOT NULL DEFAULT '',
+    vinculo               VARCHAR(40)   NOT NULL DEFAULT '',
+    situacao              VARCHAR(40)   NOT NULL DEFAULT '',
+    salario_base          DECIMAL(12,2) NOT NULL DEFAULT 0,
+    proventos             DECIMAL(12,2) NOT NULL DEFAULT 0,
+    afastamento_inss      DECIMAL(12,2) NOT NULL DEFAULT 0,
+    adiantamento_salarial DECIMAL(12,2) NOT NULL DEFAULT 0,
+    adiantamento_ferias   DECIMAL(12,2) NOT NULL DEFAULT 0,
+    inss_descontado       DECIMAL(12,2) NOT NULL DEFAULT 0,
+    faltas_valor          DECIMAL(12,2) NOT NULL DEFAULT 0,
+    dias_falta            INT           NOT NULL DEFAULT 0,
+    total_descontos       DECIMAL(12,2) NOT NULL DEFAULT 0,
+    liquido               DECIMAL(12,2) NOT NULL DEFAULT 0,
+    rescisao              DECIMAL(12,2) NOT NULL DEFAULT 0,
+    fgts                  DECIMAL(12,2) NOT NULL DEFAULT 0,
+    ocorrencia            VARCHAR(255)  NOT NULL DEFAULT '',
+    holerite              VARCHAR(500)  NOT NULL DEFAULT '',
+
+    CONSTRAINT pk_folha_lancamento PRIMARY KEY (id_folha_lancamento),
+    CONSTRAINT uq_folha_lancamento UNIQUE (id_folha_funcionario, mes_referencia),
+    CONSTRAINT fk_folhalanc_funcionario
+        FOREIGN KEY (id_folha_funcionario)
+        REFERENCES folha_funcionario (id_folha_funcionario),
+    CONSTRAINT ck_folhalanc_dia1 CHECK (DAY(mes_referencia) = 1),
+    CONSTRAINT ck_folhalanc_dias CHECK (dias_falta >= 0),
+    INDEX idx_folhalanc_mes (mes_referencia)
+);
+
+-- As guias do mês (tabela 1 da aba): não são de um funcionário só.
+CREATE TABLE IF NOT EXISTS folha_guia_mes (
+    mes_referencia  DATE          NOT NULL,
+    guia_inss       DECIMAL(12,2) NOT NULL DEFAULT 0,
+    fgts_mes        DECIMAL(12,2) NOT NULL DEFAULT 0,
+    fgts_rescisorio DECIMAL(12,2) NOT NULL DEFAULT 0,
+    holerite        VARCHAR(500)  NOT NULL DEFAULT '',
+
+    CONSTRAINT pk_folha_guia_mes PRIMARY KEY (mes_referencia),
+    CONSTRAINT ck_folhaguia_dia1 CHECK (DAY(mes_referencia) = 1)
+);
+
+-- Férias, afastamentos, licenças e demissões (tabela 5 da aba).
+CREATE TABLE IF NOT EXISTS folha_ocorrencia (
+    id_folha_ocorrencia INT          NOT NULL AUTO_INCREMENT,
+    mes_referencia      DATE         NOT NULL,
+    funcionario         VARCHAR(120) NOT NULL,
+    texto               VARCHAR(500) NOT NULL,
+
+    CONSTRAINT pk_folha_ocorrencia PRIMARY KEY (id_folha_ocorrencia),
+    INDEX idx_folhaocor_mes (mes_referencia)
+);
+
+-- ------------------------------------------------------------
+-- Usuário só da folha (MODELO: não rode com a senha daqui).
+--
+-- Copie as linhas abaixo para banco/folha_usuario.local.sql (o
+-- .gitignore não deixa *.local.sql ir para o git), troque o nome do
+-- banco e a senha, e rode com:
+--   dart run tool/aplicar_sql.dart banco/folha_usuario.local.sql
+-- Depois ponha no .env: DB_FOLHA_USER=folha_fazenda e
+-- DB_FOLHA_PASSWORD=<a senha> (DB_FOLHA_NAME, se não usar fazenda_folha).
+--
+-- CREATE USER 'folha_fazenda'@'%' IDENTIFIED BY '<senha forte>' REQUIRE SSL;
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON fazenda_folha.* TO 'folha_fazenda'@'%';
+--
+-- Confira que o usuário do aplicativo NÃO enxerga a folha (não pode
+-- aparecer fazenda_folha nem *.* na lista):
+--   SHOW GRANTS FOR 'agrogestor_app'@'%';
+-- ------------------------------------------------------------

@@ -1,0 +1,29 @@
+Folha de pagamento 2026 — Fazenda Exemplo (dados inventados para teste),,,,,,,,,,,,,,
+"Fonte: inventada. Os resumos são fórmulas sobre a tabela 6 (lançamentos), no fim da aba.",,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+1. Resumo por mês,,,,,,,,,,,,,,
+Mês (competência),Funcionários na folha,Proventos (bruto),Adiantamentos já pagos (salário + férias),Líquido dos holerites,Rescisões a pagar (TRCT),A PAGAR NO FECHAMENTO (líquido + rescisões),Pagar salários até (5º dia útil),INSS descontado dos funcionários,Guia INSS do mês (total),FGTS do mês (guia),FGTS rescisório,Vencimento INSS e FGTS,Custo total do mês (bruto + FGTS + INSS empresa),Holerite (PDF)
+10/2026,2,"R$ 4.500,00","R$ 1.800,00","R$ 2.250,00",–,"R$ 2.250,00",06/11/2026,"R$ 350,00","R$ 900,00","R$ 360,00",–,20/11/2026,"R$ 5.410,00",PDF
+11/2026,3,"R$ 6.300,00","R$ 2.300,00","R$ 1.850,00","R$ 3.000,00","R$ 4.850,00",05/12/2026,"R$ 350,00","R$ 950,00","R$ 360,00","R$ 800,00",18/12/2026,"R$ 6.260,00",PDF
+Total 2026,5,"R$ 10.800,00",,,,,,,,,,,,
+“Funcionários na folha” soma meses.,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+2. Quanto pagar a cada funcionário no fechamento,,,,,,,,,,,,,,
+Funcionário,10/2026,11/2026,,,,,,,,,,,,
+Beltrano Silva,"R$ 1.200,00","R$ 4.300,00",,,,,,,,,,,,
+Fulano de Tal,"R$ 1.050,00","R$ 550,00",,,,,,,,,,,,
+Total do mês,"R$ 2.250,00","R$ 4.850,00",,,,,,,,,,,,
+,,,,,,,,,,,,,,
+5. Ocorrências do ano (férias, afastamentos, licenças, demissões),,,,,,,,,,,,,,
+Mês,Funcionário,Ocorrência,,,,,,,,,,,,
+10/2026,Ciclana Souza,"Doença período superior a 15 dias: 20/10/2026 a 31/12/2026",,,,,,,,,,,,
+11/2026,Beltrano Silva,DEMITIDO EM 30/11/2026 - sem justa causa,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+6. Lançamentos por funcionário e mês (base de todos os resumos),,,,,,,,,,,,,,
+Mês,Cód.,Funcionário,Cargo,Vínculo,Situação,Salário base,Proventos (bruto),Afastamento pago pelo INSS,Adiantamento salarial (já pago),Adiantamento de férias (já pago),INSS descontado,Faltas descontadas (R$),Dias de falta,Total de descontos,Líquido do holerite,Rescisão (TRCT),A PAGAR NO FECHAMENTO,Total recebido no mês,FGTS,Custo (bruto − afast. INSS + FGTS),Ocorrência,Holerite
+10/2026,1,Fulano de Tal,Trabalhador rural,Celetista,Trabalhando,"R$ 2.000,00","R$ 2.000,00",–,"R$ 800,00",–,"R$ 150,00",–,–,"R$ 950,00","R$ 1.050,00",–,"R$ 1.050,00","R$ 1.850,00","R$ 160,00","R$ 2.160,00",,PDF
+10/2026,2,Beltrano Silva,Tratorista,Celetista,Trabalhando,"R$ 2.500,00","R$ 2.500,00",–,"R$ 1.000,00",–,"R$ 200,00","R$ 100,00",1,"R$ 1.300,00","R$ 1.200,00",–,"R$ 1.200,00","R$ 2.200,00","R$ 200,00","R$ 2.700,00",,PDF
+11/2026,1,Fulano de Tal,Trabalhador rural,Celetista,Férias,"R$ 2.000,00","R$ 2.000,00",–,"R$ 800,00","R$ 500,00","R$ 150,00",–,–,"R$ 1.450,00","R$ 550,00",–,"R$ 550,00","R$ 1.850,00","R$ 160,00","R$ 2.160,00",,PDF
+11/2026,2,Beltrano Silva,Tratorista,Celetista,Demitido,"R$ 2.500,00","R$ 2.500,00",–,"R$ 1.000,00",–,"R$ 200,00",–,–,"R$ 1.200,00","R$ 1.300,00","R$ 3.000,00","R$ 4.300,00","R$ 5.300,00","R$ 200,00","R$ 2.700,00",Demitido,PDF
+11/2026,3,Ciclana Souza,Trabalhadora rural,Celetista,Afastada,"R$ 1.800,00","R$ 1.800,00","R$ 1.800,00",–,–,–,–,–,"R$ 1.800,00",–,–,–,–,–,–,Afastamento INSS,PDF

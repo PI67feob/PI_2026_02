@@ -37,6 +37,11 @@ O que o código já faz:
    comparativo mês a mês. Opção 13 do menu (`dart run bin/caderno.dart`). Detalhes em
    [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md).
 
+7. **Consulta a folha de pagamento** (abas "Folha" da planilha): quanto pagar a cada
+   funcionário no fechamento, prazos, guias, custo e histórico por pessoa. Opção 14 do
+   menu. Tem salário: fica só no computador ou num banco separado com usuário próprio.
+   Detalhes em [`docs/folha/LEIA-ME.md`](docs/folha/LEIA-ME.md).
+
 ---
 
 ## Frentes de trabalho

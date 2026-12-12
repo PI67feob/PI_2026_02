@@ -3,11 +3,13 @@ import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/interacao.dart';
 import 'package:caderno_fazenda/cli/menu_calculadora.dart';
 import 'package:caderno_fazenda/cli/menu_despesas.dart';
+import 'package:caderno_fazenda/cli/menu_folha.dart';
 import 'package:caderno_fazenda/cli/menu_manutencao.dart';
 import 'package:caderno_fazenda/cli/menu_notas.dart';
 import 'package:caderno_fazenda/cli/menu_painel_rural.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
+import 'package:caderno_fazenda/folha/folha_repository.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
@@ -62,6 +64,8 @@ class MenuCaderno {
   final DateTime Function() _agora;
   final ComprasRepository _compras;
   final DespesasRepository _despesas;
+  final FolhaRepository _folha;
+  final String? _avisoFolha;
   ParametrosOperacionais _parametros;
 
   /// O menu da planilha de notas fiscais. Fica guardado para o período
@@ -89,10 +93,13 @@ class MenuCaderno {
     bool pausas = false,
     ComprasRepository? compras,
     DespesasRepository? despesas,
+    FolhaRepository? folha,
+    this._avisoFolha,
   }) : _ui = Interacao(terminal, pausas: pausas),
        _agora = agora ?? DateTime.now,
        _compras = compras ?? ComprasRepositoryMemoria(),
        _despesas = despesas ?? DespesasRepositoryMemoria(),
+       _folha = folha ?? FolhaRepositoryMemoria(),
        _parametros =
            parametros ??
            ParametrosOperacionais(
@@ -175,6 +182,15 @@ class MenuCaderno {
         OpcaoMenu(
           'Despesas e cheques (contas do mês, cheques a descontar)',
           () => MenuDespesas(_ui, _despesas, agora: _agora).executar(),
+        ),
+        OpcaoMenu(
+          'Folha de pagamento (quanto pagar, por funcionário e mês)',
+          () => MenuFolha(
+            _ui,
+            _folha,
+            agora: _agora,
+            avisoOrigem: _avisoFolha,
+          ).executar(),
         ),
       ], saida: 'Sair');
       _ui.linha('\nAté logo!\n');
