@@ -198,4 +198,175 @@ void main() {
       expect(bloqueado.statusCode, 403);
     },
   );
+
+  test('cadastro retorna áreas com talhões e aceita múltiplos equipamentos no lançamento', () async {
+    final admin = await entrar(a.admin.id!, 'senha-forte');
+    final trab = await entrar(a.trabalhador.id!, '1234');
+
+    final eq2 = await a.servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/admin/cadastros/aplicador',
+        sessao: admin,
+        corpo: jsonEncode({
+          'tipo': 'bomba costal',
+          'modelo': 'Jacto PJH',
+          'capacidadeLitros': 20,
+        }),
+      ),
+    );
+    expect(eq2.status, 200);
+    final eq2Id = (eq2.json as Map)['id'] as int;
+
+    final cad = await a.servidor.responder(
+      PedidoCampo('GET', '/api/cadastro', sessao: trab),
+    );
+    expect(cad.status, 200);
+    final mapa = cad.json as Map<String, Object?>;
+    expect(mapa['areas'], isNotEmpty);
+    final primeiroTalhao = (mapa['talhoes'] as List).first as Map;
+    expect(primeiroTalhao['areaId'], a.dados.sede.id);
+    expect(primeiroTalhao['area'], 'Sede');
+
+    final envio = await a.servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/lancamentos',
+        sessao: trab,
+        corpo: jsonEncode({
+          ...lancamentoJson(codigo: 'codigo-multi-0001'),
+          'aplicadorIds': [a.dados.drone.id, eq2Id],
+        }),
+      ),
+    );
+    expect(envio.status, 200);
+
+    final meus = await a.servidor.responder(
+      PedidoCampo('GET', '/api/lancamentos/meus', sessao: trab),
+    );
+    final item = (meus.json as List).single as Map;
+    expect(item['aplicadorIds'], [a.dados.drone.id, eq2Id]);
+
+    final fila = await a.servidor.responder(
+      PedidoCampo('GET', '/api/admin/lancamentos', sessao: admin),
+    );
+    final detalhe = (fila.json as List).single as Map;
+    expect(detalhe['aplicadorIds'], [a.dados.drone.id, eq2Id]);
+  });
+
+  test(
+    'administrador cadastra itens para o trabalhador e trabalhador é bloqueado',
+    () async {
+      final trab = await entrar(a.trabalhador.id!, '1234');
+      final negado = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/admin/cadastros/area',
+          sessao: trab,
+          corpo: jsonEncode({'nome': 'Área Proibida'}),
+        ),
+      );
+      expect(negado.status, 403);
+
+      final admin = await entrar(a.admin.id!, 'senha-forte');
+
+      final rArea = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/admin/cadastros/area',
+          sessao: admin,
+          corpo: jsonEncode({'nome': 'Bela Vista'}),
+        ),
+      );
+      expect(rArea.status, 200);
+      final areaId = (rArea.json as Map)['id'] as int;
+
+      final rTalhao = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/admin/cadastros/talhao',
+          sessao: admin,
+          corpo: jsonEncode({
+            'areaId': areaId,
+            'nome': 'Encosta 1',
+            'hectares': '4,2',
+          }),
+        ),
+      );
+      expect(rTalhao.status, 200);
+
+      final rOp = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/admin/cadastros/operacao',
+          sessao: admin,
+          corpo: jsonEncode({'nome': 'Aplicação foliar'}),
+        ),
+      );
+      expect(rOp.status, 200);
+
+      final rInsumo = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/admin/cadastros/insumo',
+          sessao: admin,
+          corpo: jsonEncode({
+            'nome': 'Priori Xtra',
+            'tipo': 'Fungicida',
+            'marca': 'Syngenta',
+          }),
+        ),
+      );
+      expect(rInsumo.status, 200);
+
+      final rTrab = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/admin/cadastros/trabalhador',
+          sessao: admin,
+          corpo: jsonEncode({'nome': 'João da Roça', 'pin': '2580'}),
+        ),
+      );
+      expect(rTrab.status, 200);
+
+      final dup = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/admin/cadastros/area',
+          sessao: admin,
+          corpo: jsonEncode({'nome': 'Bela Vista'}),
+        ),
+      );
+      expect(dup.status, 400);
+
+      final cad = await a.servidor.responder(
+        PedidoCampo('GET', '/api/cadastro', sessao: trab),
+      );
+      final mapa = cad.json as Map<String, Object?>;
+      expect(
+        (mapa['areas'] as List).map((e) => (e as Map)['nome']),
+        contains('Bela Vista'),
+      );
+      expect(
+        (mapa['talhoes'] as List).map((e) => (e as Map)['nome']),
+        contains('Encosta 1'),
+      );
+      expect(
+        (mapa['operacoes'] as List).map((e) => (e as Map)['nome']),
+        contains('Aplicação foliar'),
+      );
+      expect(
+        (mapa['insumos'] as List).map((e) => (e as Map)['nome']),
+        contains('Priori Xtra'),
+      );
+
+      final pessoas = await a.servidor.responder(
+        const PedidoCampo('GET', '/api/pessoas'),
+      );
+      expect(
+        (pessoas.json as List).map((e) => (e as Map)['nome']),
+        contains('João da Roça'),
+      );
+    },
+  );
 }

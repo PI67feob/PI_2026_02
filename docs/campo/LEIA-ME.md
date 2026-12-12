@@ -51,17 +51,33 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 | Servidor e API JSON | `lib/campo/servidor_campo.dart`, `bin/campo.dart` |
 | Telas (HTML, CSS e JavaScript) | `lib/campo/web/` |
 
+- O trabalhador escolhe primeiro a **Área** da fazenda e marca um ou mais
+  **Talhões** contidos nela (mantendo a seleção se combinar talhões de áreas
+  diferentes). Na aprovação, o administrador confere os talhões agrupados por
+  área.
+- Uma operação pode usar **mais de um equipamento (aplicador)** ao mesmo
+  tempo (por exemplo, drone + bomba costal para bordadura). O módulo do celular
+  grava todos em `lancamento_campo_aplicador` (`aplicadorIds`). Como a tabela
+  principal `aplicacao` do banco ainda possui apenas uma coluna
+  `id_aplicador`, a aprovação grava uma **única** aplicação (evitando baixar o
+  estoque mais de uma vez), usa o primeiro equipamento como principal e anota
+  todos os equipamentos utilizados na `observacao`.
+- Na tela `/aprovacoes`, a aba **Cadastros do trabalhador** permite que o
+  administrador cadastre Áreas, Talhões (vinculados a uma área), Equipamentos,
+  Trabalhos, Produtos e Trabalhadores (com PIN) diretamente pela web.
 - O trabalhador informa a **quantidade total gasta** de cada produto (L, mL,
   kg ou g). Na aprovação, o sistema divide pela área dos talhões e chega na
   dose por hectare que o Caderno usa.
 - O administrador informa a calda por hectare. Se o trabalhador disse quantos
-  tanques usou e o equipamento tem capacidade cadastrada, a tela já sugere.
+  tanques usou e todos os equipamentos selecionados têm a mesma capacidade em
+  litros cadastrada, a tela já sugere.
 - A dose pedida pelo agrônomo é opcional; sem ela, fica igual à aplicada.
-- O administrador pode corrigir talhões, produtos e quantidades antes de
-  aprovar. A correção vale para a aplicação criada; o que o trabalhador mandou
-  fica guardado como veio.
-- Produto que não estava na lista chega como "Outro"; é preciso cadastrar e
-  escolher o produto antes de aprovar.
+- O administrador pode corrigir talhões, equipamentos, produtos e quantidades
+  antes de aprovar. A correção vale para a aplicação criada; o que o
+  trabalhador mandou fica guardado como veio.
+- Produto que não estava na lista chega como "Outro"; é preciso cadastrar (pela
+  própria aba de cadastros em `/aprovacoes`) e escolher o produto antes de
+  aprovar.
 
 ## Sem sinal
 
