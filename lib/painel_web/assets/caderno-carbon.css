@@ -425,7 +425,7 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
 
 .cc-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
 }
 
@@ -469,10 +469,11 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
 }
 
 .cc-kpi-value {
-  font-size: clamp(1.5rem, 1.3rem + 0.8vw, 2.125rem);
+  font-size: clamp(1.25rem, 1.05rem + 0.65vw, 1.65rem);
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.2;
   color: var(--cds-text-primary, #161616);
+  overflow-wrap: anywhere;
 }
 
 .cc-kpi-helper {
