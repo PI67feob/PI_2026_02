@@ -36,6 +36,23 @@ abstract interface class CampoRepository {
     int limite = 200,
   });
 
+  /// Marca o lançamento [id] como [nova] só se ele ainda estiver pendente,
+  /// numa operação só (no MySQL, `UPDATE ... WHERE situacao = 'pendente'`).
+  ///
+  /// Devolve `false` se outro pedido já decidiu antes (duplo clique, duas
+  /// abas abertas). É o que impede uma aprovação de virar duas aplicações.
+  Future<bool> reservarDecisao(
+    int id,
+    SituacaoLancamento nova, {
+    required int decididoPor,
+    required DateTime decididoEm,
+    String? motivoRecusa,
+  });
+
+  /// Devolve o lançamento [id] para pendente, quando o registro da
+  /// aplicação falhou depois da reserva.
+  Future<void> voltarParaPendente(int id);
+
   /// Grava a decisão do administrador (situação, motivo, quem, quando e a
   /// aplicação criada). Lança [RegistroNaoEncontradoException].
   Future<void> salvarDecisao(LancamentoCampo lancamento);
@@ -97,6 +114,41 @@ class CampoRepositoryMemoria implements CampoRepository {
           l,
     ]..sort((a, b) => b.id!.compareTo(a.id!));
     return lista.take(limite).toList();
+  }
+
+  @override
+  Future<bool> reservarDecisao(
+    int id,
+    SituacaoLancamento nova, {
+    required int decididoPor,
+    required DateTime decididoEm,
+    String? motivoRecusa,
+  }) async {
+    // Sem await antes da troca: confere e troca no mesmo passo.
+    final l = _lancamentos[id];
+    if (l == null || !l.pendente) {
+      return false;
+    }
+    l
+      ..situacao = nova
+      ..decididoPor = decididoPor
+      ..decididoEm = decididoEm
+      ..motivoRecusa = motivoRecusa;
+    return true;
+  }
+
+  @override
+  Future<void> voltarParaPendente(int id) async {
+    final l = _lancamentos[id];
+    if (l == null) {
+      return;
+    }
+    l
+      ..situacao = SituacaoLancamento.pendente
+      ..decididoPor = null
+      ..decididoEm = null
+      ..motivoRecusa = null
+      ..aplicacaoId = null;
   }
 
   @override

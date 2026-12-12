@@ -140,6 +140,43 @@ class CampoRepositoryMysql implements CampoRepository {
   }
 
   @override
+  Future<bool> reservarDecisao(
+    int id,
+    SituacaoLancamento nova, {
+    required int decididoPor,
+    required DateTime decididoEm,
+    String? motivoRecusa,
+  }) {
+    return _banco.usar('reservar decisão do lançamento', (conexao) async {
+      final r = await conexao.execute(
+        'UPDATE lancamento_campo SET situacao = :situacao, '
+        'decidido_por = :por, decidido_em = :em, motivo_recusa = :motivo '
+        "WHERE id_lancamento_campo = :id AND situacao = 'pendente'",
+        {
+          'situacao': nova.codigo,
+          'por': decididoPor,
+          'em': _dataHora(decididoEm),
+          'motivo': motivoRecusa,
+          'id': id,
+        },
+      );
+      return r.affectedRows.toInt() == 1;
+    });
+  }
+
+  @override
+  Future<void> voltarParaPendente(int id) {
+    return _banco.usar('desfazer reserva do lançamento', (conexao) async {
+      await conexao.execute(
+        "UPDATE lancamento_campo SET situacao = 'pendente', "
+        'decidido_por = NULL, decidido_em = NULL, motivo_recusa = NULL, '
+        'id_aplicacao = NULL WHERE id_lancamento_campo = :id',
+        {'id': id},
+      );
+    });
+  }
+
+  @override
   Future<void> salvarDecisao(LancamentoCampo lancamento) {
     return _banco.usar('gravar decisão do lançamento', (conexao) async {
       final id = lancamento.id;

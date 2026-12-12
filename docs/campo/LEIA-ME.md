@@ -60,6 +60,9 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 - O administrador pode corrigir talhões, produtos e quantidades antes de
   aprovar. A correção vale para a aplicação criada; o que o trabalhador mandou
   fica guardado como veio.
+- Aprovar ou recusar primeiro "reserva" o lançamento com
+  `UPDATE ... WHERE situacao = 'pendente'`: duplo clique ou duas abas não criam
+  duas aplicações. Se o registro da aplicação falhar, ele volta a pendente.
 - Produto que não estava na lista chega como "Outro"; é preciso cadastrar e
   escolher o produto antes de aprovar.
 
@@ -88,3 +91,6 @@ celular depois da primeira abertura com sinal.
    HTTPS).
 7. Foto opcional.
 8. Servidor na AWS (EC2 + Caddy + DuckDNS), com o RDS aceitando só essa EC2.
+   A EC2 vem com o relógio em UTC: rode o serviço com
+   `Environment=TZ=America/Sao_Paulo` no systemd, senão depois das 21h de
+   Brasília o "dia de hoje" e os horários de envio e aprovação saem errados.

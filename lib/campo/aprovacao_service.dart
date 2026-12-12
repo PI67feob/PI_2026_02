@@ -167,22 +167,41 @@ class AprovacaoService {
       );
     }
 
-    final autor = await _campo.buscarUsuario(lancamento.usuarioId);
-    final resultado = await _servicoAplicacao().registrar(
-      data: correcao.data ?? lancamento.data,
-      operacaoId: correcao.operacaoId ?? lancamento.operacaoId,
-      aplicadorId: correcao.aplicadorId ?? lancamento.aplicadorId,
-      talhaoIds: correcao.talhaoIds ?? lancamento.talhaoIds,
-      doses: doses,
-      taxaLitrosPorHa: taxaLitrosPorHa,
-      horasAteChuva: lancamento.horasAteChuva,
-      observacao: _observacao(lancamento, autor),
+    // Reserva antes de registrar: se dois pedidos aprovarem ao mesmo tempo
+    // (duplo clique, duas abas), só um passa daqui.
+    final decididoEm = _agora();
+    final reservado = await _campo.reservarDecisao(
+      id,
+      SituacaoLancamento.aprovado,
+      decididoPor: administrador.id!,
+      decididoEm: decididoEm,
     );
+    if (!reservado) {
+      throw DadoInvalidoException('lançamento', 'o número $id já foi decidido');
+    }
+
+    final autor = await _campo.buscarUsuario(lancamento.usuarioId);
+    final ResultadoAplicacao resultado;
+    try {
+      resultado = await _servicoAplicacao().registrar(
+        data: correcao.data ?? lancamento.data,
+        operacaoId: correcao.operacaoId ?? lancamento.operacaoId,
+        aplicadorId: correcao.aplicadorId ?? lancamento.aplicadorId,
+        talhaoIds: correcao.talhaoIds ?? lancamento.talhaoIds,
+        doses: doses,
+        taxaLitrosPorHa: taxaLitrosPorHa,
+        horasAteChuva: lancamento.horasAteChuva,
+        observacao: _observacao(lancamento, autor),
+      );
+    } catch (_) {
+      await _campo.voltarParaPendente(id);
+      rethrow;
+    }
 
     lancamento
       ..situacao = SituacaoLancamento.aprovado
       ..decididoPor = administrador.id
-      ..decididoEm = _agora()
+      ..decididoEm = decididoEm
       ..aplicacaoId = resultado.aplicacao.id;
     await _campo.salvarDecisao(lancamento);
     _repos.auditoria.registrar(
@@ -210,14 +229,18 @@ class AprovacaoService {
     if (texto.length > 255) {
       throw DadoInvalidoException('motivo', 'use até 255 letras');
     }
-    final lancamento = await _exigirPendente(id);
-    lancamento
-      ..situacao = SituacaoLancamento.recusado
-      ..motivoRecusa = texto
-      ..decididoPor = administrador.id
-      ..decididoEm = _agora();
-    await _campo.salvarDecisao(lancamento);
-    return lancamento;
+    await _exigirPendente(id);
+    final reservado = await _campo.reservarDecisao(
+      id,
+      SituacaoLancamento.recusado,
+      decididoPor: administrador.id!,
+      decididoEm: _agora(),
+      motivoRecusa: texto,
+    );
+    if (!reservado) {
+      throw DadoInvalidoException('lançamento', 'o número $id já foi decidido');
+    }
+    return (await _campo.buscarLancamento(id))!;
   }
 
   AplicacaoService _servicoAplicacao() {

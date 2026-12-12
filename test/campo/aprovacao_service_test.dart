@@ -149,4 +149,51 @@ void main() {
       expect(s.taxaSugeridaLPorHa, closeTo(2 * capacidade / 2.8, 1e-9));
     }
   });
+
+  test('duas aprovações ao mesmo tempo criam uma aplicação só', () async {
+    final l = await a.aprovacao.receber(a.lancamento());
+    final resultados = await Future.wait([
+      for (var i = 0; i < 2; i++)
+        a.aprovacao
+            .aprovar(l.id!, a.admin, taxaLitrosPorHa: 100)
+            .then<Object?>((r) => r, onError: (Object e) => e),
+    ]);
+    expect(resultados.whereType<DadoInvalidoException>(), hasLength(1));
+    expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
+  });
+
+  test('aprovar e recusar ao mesmo tempo: só um vale', () async {
+    final l = await a.aprovacao.receber(a.lancamento());
+    final resultados = await Future.wait<Object?>([
+      a.aprovacao
+          .aprovar(l.id!, a.admin, taxaLitrosPorHa: 100)
+          .then<Object?>((r) => r, onError: (Object e) => e),
+      a.aprovacao
+          .recusar(l.id!, a.admin, 'errado')
+          .then<Object?>((r) => r, onError: (Object e) => e),
+    ]);
+    expect(resultados.whereType<DadoInvalidoException>(), hasLength(1));
+    final gravado = await a.campo.buscarLancamento(l.id!);
+    final aplicacoes = await a.repos.aplicacoes.listarTodos();
+    expect(
+      gravado!.situacao == SituacaoLancamento.aprovado,
+      aplicacoes.length == 1,
+    );
+  });
+
+  test(
+    'se o registro da aplicação falha, o lançamento volta a pendente',
+    () async {
+      final l = await a.aprovacao.receber(a.lancamento());
+      await expectLater(
+        a.aprovacao.aprovar(l.id!, a.admin, taxaLitrosPorHa: 0),
+        throwsA(isA<DadoInvalidoException>()),
+      );
+      final gravado = await a.campo.buscarLancamento(l.id!);
+      expect(gravado!.pendente, isTrue);
+      expect(gravado.decididoPor, isNull);
+      await a.aprovacao.aprovar(l.id!, a.admin, taxaLitrosPorHa: 100);
+      expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
+    },
+  );
 }
