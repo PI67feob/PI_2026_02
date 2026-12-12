@@ -1,0 +1,188 @@
+@Tags(['mysql'])
+library;
+
+import 'dart:io';
+
+import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
+import 'package:caderno_fazenda/folha/modelos_folha.dart';
+import 'package:caderno_fazenda/models/area.dart';
+import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
+import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/services/aplicacao_service.dart';
+import 'package:caderno_fazenda/services/dose_informada.dart';
+import 'package:caderno_fazenda/services/parametros_operacionais.dart';
+import 'package:test/test.dart';
+
+/// Textos maliciosos ou grandes demais contra o MySQL de verdade.
+///
+/// Sem `DB_HOST`, pula. Cria áreas e aplicações com marca própria e apaga no
+/// fim. O teste da folha troca a tabela inteira: só com
+/// `CADERNO_TESTE_PODE_APAGAR=sim` (nunca no banco da fazenda).
+void main() {
+  final amb = Platform.environment;
+  final temBanco = (amb['DB_HOST'] ?? '').isNotEmpty;
+  final podeApagar = amb['CADERNO_TESTE_PODE_APAGAR'] == 'sim';
+
+  group(
+    'MySQL com textos de usuário',
+    skip: temBanco ? null : 'sem DB_HOST',
+    () {
+      late ConexaoMysql banco;
+      late Repositorios repos;
+      final areasCriadas = <int>[];
+
+      setUpAll(() async {
+        banco = await ConexaoMysql.abrir(ConfiguracaoBanco.doAmbiente());
+        repos = Repositorios.mysql(banco);
+      });
+      tearDownAll(() async {
+        for (final id in areasCriadas) {
+          await repos.areas.remover(id);
+        }
+        await banco.fechar();
+      });
+
+      const maliciosos = [
+        "Robert'); DROP TABLE area;--",
+        r"barra \' aspas",
+        r'termina com barra \',
+        '"aspas duplas"',
+        '%_curinga%',
+        'emoji 🌱☕🚜',
+        'ção ñ ü ß',
+        'NUL\u0000no meio',
+        ':nome :id',
+      ];
+      for (final nome in maliciosos) {
+        test('área "$nome" grava e volta igual', () async {
+          final marca = '${DateTime.now().microsecondsSinceEpoch % 100000}';
+          final salva = await repos.areas.salvar(Area(nome: '$nome $marca'));
+          areasCriadas.add(salva.id!);
+          final lida = await repos.areas.buscarPorId(salva.id!);
+          expect(lida!.nome, '$nome $marca');
+          // A tabela continua lá.
+          expect(await repos.areas.listarTodos(), isNotEmpty);
+        });
+      }
+
+      test(
+        'nome maior que a coluna é recusado com frase, não "Erro de persistência"',
+        skip:
+            'PROBLEMA P6: no MySQL, 101 letras num nome de área dão '
+            'PersistenciaException (o usuário não sabe que é o tamanho)',
+        () async {
+          Object? erro;
+          try {
+            final a = await repos.areas.salvar(Area(nome: 'A' * 101));
+            areasCriadas.add(a.id!);
+          } on AgroGestorException catch (e) {
+            erro = e;
+          }
+          expect(erro, isA<AgroGestorException>());
+          expect(erro, isNot(isA<PersistenciaException>()));
+        },
+      );
+
+      test(
+        'o servidor está em modo estrito (não corta texto calado)',
+        () async {
+          final modo = await banco.usar('sql_mode', (c) async {
+            final r = await c.execute('SELECT @@SESSION.sql_mode');
+            return r.rows.first.colAt(0) ?? '';
+          });
+          expect(modo, contains('STRICT_TRANS_TABLES'));
+        },
+      );
+
+      Future<Object?> registrar({String? obs, double? chuva}) async {
+        final op = (await repos.operacoes.listarTodos()).first;
+        final apl = (await repos.aplicadores.listarTodos()).first;
+        final tal = (await repos.talhoes.listarTodos()).first;
+        final ins = (await repos.insumos.listarTodos()).first;
+        try {
+          final r =
+              await AplicacaoService(
+                repos.operacoes,
+                repos.aplicadores,
+                repos.talhoes,
+                repos.insumos,
+                repos.aplicacoes,
+                ParametrosOperacionais(toleranciaSobredosePercentual: 10),
+              ).registrar(
+                data: DateTime(2026, 12, 1),
+                operacaoId: op.id!,
+                aplicadorId: apl.id!,
+                talhaoIds: [tal.id!],
+                doses: [
+                  DoseInformada(
+                    insumoId: ins.id!,
+                    dosePrevista: 1,
+                    unidade: 'L/ha',
+                  ),
+                ],
+                taxaLitrosPorHa: 20,
+                horasAteChuva: chuva,
+                observacao: obs,
+              );
+          await repos.aplicacoes.remover(r.aplicacao.id!);
+          return r;
+        } on AgroGestorException catch (e) {
+          return e;
+        }
+      }
+
+      test('observação de 255 letras cabe', () async {
+        expect(
+          await registrar(obs: 'x' * 255),
+          isNot(isA<AgroGestorException>()),
+        );
+      });
+      test(
+        'observação de 300 letras: hoje vira "Erro de persistência" (P6)',
+        () async {
+          expect(await registrar(obs: 'x' * 300), isA<PersistenciaException>());
+        },
+      );
+      test(
+        'chuva de 10.000 h: hoje vira "Erro de persistência" (P9)',
+        () async {
+          expect(await registrar(chuva: 10000), isA<PersistenciaException>());
+        },
+      );
+    },
+  );
+
+  test(
+    'folha com o mesmo funcionário duas vezes no mês: hoje a importação '
+    'inteira falha no MySQL (P16)',
+    skip: !temBanco || (amb['DB_FOLHA_USER'] ?? '').isEmpty || !podeApagar
+        ? 'precisa de DB_HOST, DB_FOLHA_* e CADERNO_TESTE_PODE_APAGAR=sim'
+        : null,
+    () async {
+      final inicio = await abrirRepositorioDaFolha(tentarMysql: true);
+      try {
+        const jan = Competencia(2026, 1);
+        Object? erro;
+        try {
+          await inicio.repositorio.gravar(
+            DadosFolha(
+              lancamentos: const [
+                LancamentoFolha(mes: jan, funcionario: 'Fulano', liquido: 1),
+                LancamentoFolha(mes: jan, funcionario: 'Fulano', liquido: 2),
+              ],
+            ),
+          );
+        } on PersistenciaException catch (e) {
+          erro = e;
+        }
+        expect(erro, isA<PersistenciaException>());
+      } finally {
+        await inicio.repositorio.gravar(DadosFolha());
+        await inicio.conexao?.fechar();
+      }
+    },
+  );
+}
