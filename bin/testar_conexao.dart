@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/conferencia_esquema.dart';
 
 /// Testa só a conexão com o MySQL, sem tocar em nenhum dado.
 ///
@@ -16,8 +17,10 @@ import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 /// dart run bin/testar_conexao.dart
 /// ```
 ///
-/// Se der certo, mostra a versão do servidor, o usuário e as tabelas que ele
-/// enxerga. Se falhar, mostra o erro técnico (que a aplicação normal esconde).
+/// Se der certo, mostra a versão do servidor, o usuário e confere se o banco
+/// tem todas as tabelas e colunas que esta versão do programa usa; se faltar
+/// alguma, diz qual script de `banco/` rodar. Se falhar, mostra o erro
+/// técnico (que a aplicação normal esconde).
 Future<void> main() async {
   ConexaoMysql? banco;
   try {
@@ -35,15 +38,30 @@ Future<void> main() async {
       for (final linha in info.rows) {
         print('Servidor: ${linha.assoc()}');
       }
-
-      final tabelas = await conexao.execute(
-        'SELECT COUNT(1) AS tabelas FROM information_schema.tables '
-        'WHERE table_schema = DATABASE()',
-      );
-      for (final linha in tabelas.rows) {
-        print('Tabelas no schema: ${linha.assoc()} (esperado: 11)');
-      }
     });
+
+    final conferencia = await conferirEsquema(banco);
+    print(
+      'Triggers de auditoria: ${conferencia.triggers} (esperado: 14; o '
+      'usuário do aplicativo só enxerga os triggers se tiver permissão '
+      'TRIGGER, então 0 aqui pode ser só falta de permissão)',
+    );
+    print('Fuso horário do MySQL: ${conferencia.fusoServidor}');
+    for (final p in conferencia.faltando) {
+      print(
+        '${p.obrigatoria ? 'FALTA' : 'Não tem (só se usar)'}: ${p.nome} '
+        '(${p.paraQue}) -> rode banco/${p.script}',
+      );
+    }
+    if (!conferencia.completo) {
+      stderr.writeln(
+        'O banco está atrasado em relação ao programa. Rode, nesta ordem: '
+        '${conferencia.scriptsQueFaltam.map((s) => 'banco/$s').join(', ')} '
+        '(dart run tool/aplicar_sql.dart <arquivo>).',
+      );
+      exitCode = 2;
+      return;
+    }
     print('OK: tudo certo com a conexão.');
   } on PersistenciaException catch (erro) {
     stderr.writeln('FALHOU: ${diagnosticarErroBanco(erro)}');

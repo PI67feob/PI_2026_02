@@ -252,8 +252,9 @@ class ConsultaFazendaService {
 
   ConsultaFazendaService(this._repositorios, this._parametros);
 
-  /// Registra uma entrada física no galpão (sessão atual) convertendo para a
-  /// base do sistema (`L` ou `kg`).
+  /// Registra uma entrada física no galpão convertendo para a base do
+  /// sistema (`L` ou `kg`). Com o MySQL conectado, grava no banco (fica
+  /// guardada); sem ele, vale só enquanto o programa está aberto.
   Future<EntradaEstoqueRegistro> registrarEntradaGalpao({
     required int insumoId,
     required double quantidade,
@@ -279,14 +280,42 @@ class ConsultaFazendaService {
     final textoQuantidade = quantidade == quantidade.truncateToDouble()
         ? quantidade.toInt().toString()
         : quantidade.toString();
-    final registro = _repositorios.entradasEstoque.registrar(
-      insumoId: insumo.id!,
-      quantidadeBase: convertida.quantidadeBase,
-      unidadeBase: convertida.unidadeDoseBase,
-      comoInformada: '$textoQuantidade ${unidade.trim()}',
-      data: data,
-      observacao: observacao,
-    );
+    final comoInformada = '$textoQuantidade ${unidade.trim()}';
+    final leitor = _repositorios.leitorConsultaMysql;
+    final EntradaEstoqueRegistro registro;
+    if (leitor == null) {
+      registro = _repositorios.entradasEstoque.registrar(
+        insumoId: insumo.id!,
+        quantidadeBase: convertida.quantidadeBase,
+        unidadeBase: convertida.unidadeDoseBase,
+        comoInformada: comoInformada,
+        data: data,
+        observacao: observacao,
+      );
+    } else {
+      // Com o MySQL, a entrada vai para o banco (compra + item_compra) e
+      // passa a contar no estoque pela leitura de item_compra. Fica fora da
+      // lista da sessão para não ser somada duas vezes.
+      final agora = data ?? DateTime.now();
+      final dia = DateTime(agora.year, agora.month, agora.day);
+      final obs = observacao?.trim();
+      final id = await leitor.gravarEntradaGalpao(
+        insumoId: insumo.id!,
+        quantidadeBase: convertida.quantidadeBase,
+        unidadeBase: convertida.unidadeDoseBase,
+        data: dia,
+        observacao: obs,
+      );
+      registro = EntradaEstoqueRegistro(
+        id: id,
+        insumoId: insumo.id!,
+        quantidadeBase: convertida.quantidadeBase,
+        unidadeBase: convertida.unidadeDoseBase,
+        comoInformada: comoInformada,
+        data: dia,
+        observacao: obs == null || obs.isEmpty ? null : obs,
+      );
+    }
     _repositorios.auditoria.registrar(
       tabela: 'estoque_galpao',
       chaveRegistro: '${registro.id}',

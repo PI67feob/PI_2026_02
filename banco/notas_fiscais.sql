@@ -12,6 +12,11 @@
 --   dart run tool/aplicar_sql.dart banco/notas_fiscais.sql
 -- ============================================================
 
+-- Garante que acentos (Variável, Débito, Transferência...) cheguem certos
+-- mesmo se o programa que roda o script estiver configurado em latin1
+-- (o terminal do mysql num Linux sem locale UTF-8, por exemplo).
+SET NAMES utf8mb4;
+
 CREATE TABLE IF NOT EXISTS nota_fiscal_item (
     id_nota_fiscal_item INT           NOT NULL AUTO_INCREMENT,
     produto             VARCHAR(150)  NOT NULL,

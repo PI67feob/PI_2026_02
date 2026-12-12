@@ -17,6 +17,11 @@
 --   dart run tool/aplicar_sql.dart banco/folha.sql
 -- ============================================================
 
+-- Garante que acentos (Variável, Débito, Transferência...) cheguem certos
+-- mesmo se o programa que roda o script estiver configurado em latin1
+-- (o terminal do mysql num Linux sem locale UTF-8, por exemplo).
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS fazenda_folha
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_0900_ai_ci;

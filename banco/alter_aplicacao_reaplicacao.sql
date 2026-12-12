@@ -9,6 +9,10 @@
 --   motivo_reaplicacao  'chuva', 'sol', 'vento' ou 'outro' (NULL = nada pede
 --                       para refazer a aplicação)
 
+-- Acentos certos mesmo se o cliente estiver em latin1 (ex.: terminal do
+-- mysql num Linux sem locale UTF-8): sem isto, "galão" vira "galÃ£o".
+SET NAMES utf8mb4;
+
 USE caderno_fazenda;
 
 ALTER TABLE aplicacao

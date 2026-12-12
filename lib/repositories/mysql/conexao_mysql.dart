@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 
@@ -14,11 +15,47 @@ import 'package:mysql_client_plus/mysql_client_plus.dart';
 /// um arquivo `.env` fora do Git: nenhuma senha fica escrita no código.
 ///
 /// Todo erro do driver vira [PersistenciaException]. O erro técnico original
-/// fica em `causa`, para depuração, e não aparece na mensagem.
+/// fica em `causa`, para depuração, não aparece na mensagem e é guardado em
+/// `logs/erros.log` ([RegistroErros]).
+///
+/// Feita para ficar aberta por dias (o painel web e o servidor do celular):
+///
+/// - **Um pedido por vez.** Os servidores web atendem vários pedidos ao mesmo
+///   tempo, mas a conexão é uma só. [usar] põe os pedidos numa fila, para os
+///   comandos de um não entrarem no meio da transação de outro.
+/// - **Reconecta sozinha.** O MySQL derruba conexões paradas (no RDS, depois
+///   de 8 horas, `wait_timeout`) e a rede da fazenda cai. Antes de cada uso,
+///   se a conexão caiu ou ficou parada mais de [tempoParadaMaximo], ela é
+///   testada e, se preciso, aberta de novo. Um comando que falhou no meio
+///   **não** é repetido (poderia gravar duas vezes): o erro aparece e o
+///   próximo pedido já encontra a conexão nova.
 class ConexaoMysql {
-  final MySQLConnection _conexao;
+  MySQLConnection _conexao;
 
-  ConexaoMysql._(this._conexao);
+  /// Abre uma conexão nova com os mesmos dados (null = não reconecta).
+  final Future<MySQLConnection> Function()? _reabrir;
+
+  /// Quanto tempo parada a conexão pode ficar antes de ser testada de novo.
+  final Duration tempoParadaMaximo;
+
+  DateTime _ultimoUso = DateTime.now();
+
+  /// Depois de [fechar], não reconecta mais.
+  bool _fechada = false;
+
+  /// Fim do pedido que está usando a conexão agora (a fila de [usar]).
+  Future<void> _fila = Future<void>.value();
+
+  /// Marca, na zona do Dart, que o código já está dentro de um [usar] desta
+  /// conexão (um repositório chamando outro): aí não entra na fila de novo,
+  /// senão esperaria por ele mesmo para sempre.
+  static final Object _chaveDentroDeUsar = Object();
+
+  ConexaoMysql._(
+    this._conexao,
+    this._reabrir, {
+    this.tempoParadaMaximo = const Duration(minutes: 5),
+  });
 
   /// Caminho padrão do certificado, relativo à pasta de onde o programa roda
   /// (a raiz do projeto, com `dart run`).
@@ -31,6 +68,22 @@ class ConexaoMysql {
   /// não existir, se o servidor não responder dentro do tempo limite (AWS RDS
   /// desconectado ou IP não liberado) ou se o usuário/senha forem recusados.
   static Future<ConexaoMysql> abrir(
+    ConfiguracaoBanco config, {
+    String? certificado,
+    Duration? timeout,
+    Duration tempoParadaMaximo = const Duration(minutes: 5),
+  }) async {
+    Future<MySQLConnection> conectar() =>
+        _conectar(config, certificado: certificado, timeout: timeout);
+    final conexao = await conectar();
+    return ConexaoMysql._(
+      conexao,
+      conectar,
+      tempoParadaMaximo: tempoParadaMaximo,
+    );
+  }
+
+  static Future<MySQLConnection> _conectar(
     ConfiguracaoBanco config, {
     String? certificado,
     Duration? timeout,
@@ -67,11 +120,13 @@ class ConexaoMysql {
 
       conexaoPendente = conexao;
       await conexao.connect().timeout(prazo);
-      return ConexaoMysql._(conexao);
-    } on PersistenciaException {
+      return conexao;
+    } on PersistenciaException catch (erro) {
+      RegistroErros.registrar('conectar ao banco', erro.causa ?? erro);
       await _fecharSilencioso(conexaoPendente);
       rethrow;
     } catch (erro) {
+      RegistroErros.registrar('conectar ao banco', erro);
       await _fecharSilencioso(conexaoPendente);
       throw PersistenciaException('conectar ao banco', causa: erro);
     }
@@ -93,21 +148,75 @@ class ConexaoMysql {
   /// mensagem da [PersistenciaException]. Exceções do próprio projeto
   /// ([AgroGestorException], como `RegistroNaoEncontradoException`) passam
   /// sem alteração.
+  ///
+  /// Um [usar] por vez: se outro pedido está usando a conexão, este espera a
+  /// vez. Um [usar] dentro de outro (um repositório chamando outro) roda na
+  /// hora, na vez do de fora.
   Future<T> usar<T>(
     String operacao,
     Future<T> Function(MySQLConnection conexao) acao,
   ) async {
+    if (identical(Zone.current[_chaveDentroDeUsar], this)) {
+      return _executar(operacao, acao);
+    }
+    final anterior = _fila;
+    final minhaVez = Completer<void>();
+    _fila = minhaVez.future;
+    await anterior;
+    try {
+      return await runZoned(
+        () => _executar(operacao, acao),
+        zoneValues: {_chaveDentroDeUsar: this},
+      );
+    } finally {
+      minhaVez.complete();
+    }
+  }
+
+  Future<T> _executar<T>(
+    String operacao,
+    Future<T> Function(MySQLConnection conexao) acao,
+  ) async {
+    await _garantirConectado();
     try {
       return await acao(_conexao);
     } on AgroGestorException {
       rethrow;
-    } catch (erro) {
+    } catch (erro, pilha) {
+      RegistroErros.registrar(operacao, erro, pilha);
       throw PersistenciaException(operacao, causa: erro);
+    } finally {
+      _ultimoUso = DateTime.now();
+    }
+  }
+
+  /// Abre a conexão de novo se ela caiu, ou se ficou parada tempo demais e
+  /// não responde mais.
+  Future<void> _garantirConectado() async {
+    final reabrir = _reabrir;
+    if (reabrir == null || _fechada) {
+      return;
+    }
+    var precisaReabrir = !_conexao.connected;
+    if (!precisaReabrir &&
+        DateTime.now().difference(_ultimoUso) > tempoParadaMaximo) {
+      precisaReabrir = !await testar();
+    }
+    if (!precisaReabrir) {
+      return;
+    }
+    await _fecharSilencioso(_conexao);
+    try {
+      _conexao = await reabrir();
+      _ultimoUso = DateTime.now();
+    } on PersistenciaException catch (erro) {
+      throw PersistenciaException('reconectar ao banco', causa: erro.causa);
     }
   }
 
   /// Fecha a conexão. Chame ao terminar o programa.
   Future<void> fechar() async {
+    _fechada = true;
     try {
       await _conexao.close();
     } catch (erro) {
@@ -120,7 +229,9 @@ class ConexaoMysql {
       return;
     }
     try {
-      await conexao.close();
+      // Numa conexão que o servidor já derrubou, o close() pode esperar
+      // para sempre pela rede: desiste depois de 2 segundos.
+      await conexao.close().timeout(const Duration(seconds: 2));
     } catch (_) {
       // Ignora falha ao fechar conexão parcialmente aberta.
     }
