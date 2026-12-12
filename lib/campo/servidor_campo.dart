@@ -9,8 +9,14 @@ import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
+import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
+import 'package:caderno_fazenda/models/area.dart';
+import 'package:caderno_fazenda/models/insumo.dart';
+import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/services/talhao_service.dart';
 
 /// Nome do cookie que guarda a sessão.
 const cookieSessao = 'campo_sessao';
@@ -254,6 +260,9 @@ class ServidorCampo {
         for (final l in lista) await _detalhe(l, nomes[l.usuarioId]),
       ]);
     }
+    if (p.metodo == 'POST' && p.caminho.startsWith('/api/admin/cadastros/')) {
+      return _cadastrarAdmin(p, admin);
+    }
     final acao = RegExp(
       r'^/api/admin/lancamentos/(\d+)/(aprovar|recusar|conferir)$',
     ).firstMatch(p.caminho);
@@ -303,6 +312,159 @@ class ServidorCampo {
     }
   }
 
+  Future<RespostaCampo> _cadastrarAdmin(
+    PedidoCampo p,
+    UsuarioCampo admin,
+  ) async {
+    final dados = _objeto(p.corpo);
+    switch (p.caminho) {
+      case '/api/admin/cadastros/area':
+        final nova = Area(nome: (dados['nome'] ?? '').toString());
+        final existente = await _repos.areas.buscarPorNome(nova.nome);
+        if (existente != null) {
+          throw DadoInvalidoException(
+            'área',
+            'já existe a área "${existente.nome}"',
+          );
+        }
+        final salva = await _repos.areas.salvar(nova);
+        _repos.auditoria.registrar(
+          tabela: 'area',
+          chaveRegistro: '${salva.id}',
+          acao: 'CADASTRO',
+          resumo: 'Área ${salva.nome} (por ${admin.nome})',
+        );
+        return RespostaCampo.ok({'id': salva.id, 'nome': salva.nome});
+
+      case '/api/admin/cadastros/talhao':
+        final areaId = _inteiro(dados['areaId'], 'área');
+        final nome = (dados['nome'] ?? '').toString();
+        final hectares = _numero(dados['hectares'], 'hectares');
+        final talhao = await TalhaoService(
+          _repos.areas,
+          _repos.talhoes,
+        ).cadastrar(areaId: areaId, nome: nome, hectares: hectares);
+        _repos.auditoria.registrar(
+          tabela: 'talhao',
+          chaveRegistro: '${talhao.id}',
+          acao: 'CADASTRO',
+          resumo:
+              'Talhão ${talhao.nome} em ${talhao.area.nome} (por ${admin.nome})',
+        );
+        return RespostaCampo.ok({
+          'id': talhao.id,
+          'nome': talhao.nome,
+          'hectares': talhao.hectares,
+          'areaId': talhao.area.id,
+          'area': talhao.area.nome,
+        });
+
+      case '/api/admin/cadastros/operacao':
+        final texto = (dados['nome'] ?? dados['descricao'] ?? '').toString();
+        final nova = Operacao(descricao: texto);
+        final existente = await _repos.operacoes.buscarPorDescricao(
+          nova.descricao,
+        );
+        if (existente != null) {
+          throw DadoInvalidoException(
+            'trabalho',
+            'já existe "${existente.descricao}"',
+          );
+        }
+        final salva = await _repos.operacoes.salvar(nova);
+        _repos.auditoria.registrar(
+          tabela: 'operacao',
+          chaveRegistro: '${salva.id}',
+          acao: 'CADASTRO',
+          resumo: 'Operação ${salva.descricao} (por ${admin.nome})',
+        );
+        return RespostaCampo.ok({'id': salva.id, 'nome': salva.descricao});
+
+      case '/api/admin/cadastros/aplicador':
+        final tipo = (dados['tipo'] ?? '').toString();
+        final modelo = (dados['modelo'] ?? '').toString().trim();
+        if (modelo.isEmpty) {
+          throw DadoInvalidoException(
+            'modelo do equipamento',
+            'informe o modelo ou identificação',
+          );
+        }
+        final litros = _numeroOuNulo(
+          dados['capacidadeLitros'],
+          'capacidade em litros',
+        );
+        final kg = _numeroOuNulo(dados['capacidadeKg'], 'capacidade em kg');
+        final aplicador = criarAplicador(
+          tipo,
+          modelo: modelo,
+          capacidadeMaximaL: litros,
+          capacidadeMaximaKg: kg,
+        );
+        final salvo = await _repos.aplicadores.salvar(aplicador);
+        _repos.auditoria.registrar(
+          tabela: 'aplicador',
+          chaveRegistro: '${salvo.id}',
+          acao: 'CADASTRO',
+          resumo: 'Equipamento ${nomeDoAplicador(salvo)} (por ${admin.nome})',
+        );
+        return RespostaCampo.ok({
+          'id': salvo.id,
+          'nome': nomeDoAplicador(salvo),
+        });
+
+      case '/api/admin/cadastros/insumo':
+        final novo = Insumo(
+          nome: (dados['nome'] ?? '').toString(),
+          tipo: (dados['tipo'] ?? '').toString(),
+          marca: dados['marca']?.toString(),
+        );
+        final existentes = await _repos.insumos.listarTodos();
+        if (existentes.any(
+          (i) => i.nome.toLowerCase() == novo.nome.toLowerCase(),
+        )) {
+          throw DadoInvalidoException(
+            'produto',
+            'já existe o produto "${novo.nome}"',
+          );
+        }
+        final salvo = await _repos.insumos.salvar(novo);
+        _repos.auditoria.registrar(
+          tabela: 'insumo',
+          chaveRegistro: '${salvo.id}',
+          acao: 'CADASTRO',
+          resumo: 'Insumo ${salvo.nome} (por ${admin.nome})',
+        );
+        return RespostaCampo.ok({
+          'id': salvo.id,
+          'nome': salvo.nome,
+          'tipo': salvo.tipo,
+          'marca': salvo.marca,
+        });
+
+      case '/api/admin/cadastros/trabalhador':
+        final nome = (dados['nome'] ?? '').toString().trim();
+        if (nome.isEmpty) {
+          throw DadoInvalidoException('nome', 'informe o nome do trabalhador');
+        }
+        final pin = (dados['pin'] ?? '').toString().trim();
+        final usuario = await autenticacao.criarUsuario(
+          nome: nome,
+          papel: PapelUsuario.trabalhador,
+          segredo: pin,
+        );
+        _repos.auditoria.registrar(
+          tabela: 'usuario_campo',
+          chaveRegistro: '${usuario.id}',
+          acao: 'CADASTRO',
+          resumo: 'Trabalhador ${usuario.nome} (por ${admin.nome})',
+        );
+        return RespostaCampo.ok(_usuario(usuario));
+
+      default:
+        return RespostaCampo.erro(404, 'Endereço da API não existe.');
+    }
+  }
+
   // ------------------------------------------------------------------
   // Leitura dos dados enviados
   // ------------------------------------------------------------------
@@ -313,12 +475,15 @@ class ServidorCampo {
     if (data.isAfter(DateTime(hoje.year, hoje.month, hoje.day + 1))) {
       throw const FormatException('a data não pode ser no futuro');
     }
+    final aplicadorIds = d['aplicadorIds'] != null
+        ? _inteiros(d['aplicadorIds'], 'equipamentos')
+        : [_inteiro(d['aplicadorId'], 'equipamento')];
     return LancamentoCampo(
       codigo: (d['codigo'] ?? '').toString(),
       usuarioId: autor.id!,
       data: data,
       operacaoId: _inteiro(d['operacaoId'], 'operação'),
-      aplicadorId: _inteiro(d['aplicadorId'], 'equipamento'),
+      aplicadorIds: aplicadorIds,
       talhaoIds: _inteiros(d['talhaoIds'], 'talhões'),
       itens: _itens(d['itens']),
       tanques: _numeroOuNulo(d['tanques'], 'tanques'),
@@ -333,14 +498,17 @@ class ServidorCampo {
     if (c is! Map<String, dynamic>) {
       return const CorrecaoLancamento();
     }
+    final aplicadorIds = c['aplicadorIds'] != null
+        ? _inteiros(c['aplicadorIds'], 'equipamentos')
+        : (c['aplicadorId'] == null
+              ? null
+              : [_inteiro(c['aplicadorId'], 'equipamento')]);
     return CorrecaoLancamento(
       data: c['data'] == null ? null : DateTime.parse(c['data'].toString()),
       operacaoId: c['operacaoId'] == null
           ? null
           : _inteiro(c['operacaoId'], 'operação'),
-      aplicadorId: c['aplicadorId'] == null
-          ? null
-          : _inteiro(c['aplicadorId'], 'equipamento'),
+      aplicadorIds: aplicadorIds,
       talhaoIds: c['talhaoIds'] == null
           ? null
           : _inteiros(c['talhaoIds'], 'talhões'),
@@ -421,12 +589,17 @@ class ServidorCampo {
 
   Future<Map<String, Object?>> _cadastro() async {
     return {
+      'areas': [
+        for (final a in await _repos.areas.listarTodos())
+          {'id': a.id, 'nome': a.nome},
+      ],
       'talhoes': [
         for (final t in await _repos.talhoes.listarTodos())
           {
             'id': t.id,
             'nome': t.nome,
             'hectares': t.hectares,
+            'areaId': t.area.id,
             'area': t.area.nome,
           },
       ],
@@ -436,11 +609,18 @@ class ServidorCampo {
       ],
       'aplicadores': [
         for (final a in await _repos.aplicadores.listarTodos())
-          {'id': a.id, 'nome': nomeDoAplicador(a)},
+          {
+            'id': a.id,
+            'nome': nomeDoAplicador(a),
+            'tipo': a.tipo,
+            'modelo': a.modelo,
+            'capacidadeLitros': a.capacidadeMaximaL,
+            'capacidadeKg': a.capacidadeMaximaKg,
+          },
       ],
       'insumos': [
         for (final i in await _repos.insumos.listarTodos())
-          {'id': i.id, 'nome': i.nome, 'tipo': i.tipo},
+          {'id': i.id, 'nome': i.nome, 'tipo': i.tipo, 'marca': i.marca},
       ],
       'unidades': unidadesDeQuantidade,
     };
@@ -452,6 +632,8 @@ class ServidorCampo {
     'data': _dataIso(l.data),
     'situacao': l.situacao.codigo,
     'motivoRecusa': l.motivoRecusa,
+    'aplicadorId': l.aplicadorId,
+    'aplicadorIds': l.aplicadorIds,
     'talhaoIds': l.talhaoIds,
     'itens': [for (final i in l.itens) _item(i)],
     'enviadoEm': l.enviadoEm.toIso8601String(),
