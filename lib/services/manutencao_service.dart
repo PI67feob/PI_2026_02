@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/dose_invalida_exception.dart';
 import 'package:caderno_fazenda/exceptions/exclusao_negada_exception.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -12,6 +13,7 @@ import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/services/aplicacao_service.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicador_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/area_repository.dart';
@@ -208,8 +210,12 @@ class ManutencaoService {
     required double? horasAteChuva,
     required MotivoReaplicacao? motivoReaplicacao,
     Map<int, double> dosesRealizadas = const {},
+    bool confirmado = false,
   }) async {
     final aplicacao = await _aplicacoes.exigirPorId(id, 'aplicação');
+    // Tudo o que pode ser recusado é conferido antes de mexer na aplicação.
+    conferirDataDaAplicacao(data);
+    dentroDoLimite(textoOpcional(observacao), 'observação', 255);
     // Primeiro confere todas as doses; só depois altera alguma coisa.
     final mudancas = <(AplicacaoInsumo, double)>[];
     for (final entrada in dosesRealizadas.entries) {
@@ -223,6 +229,9 @@ class ManutencaoService {
       final dose = entrada.value;
       if (!dose.isFinite || dose < 0) {
         throw DoseInvalidaException(dose, item.unidade.texto);
+      }
+      if (!confirmado) {
+        conferirDoseRealizada(item, dose);
       }
       mudancas.add((item, dose));
     }

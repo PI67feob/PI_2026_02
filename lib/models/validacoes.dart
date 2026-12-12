@@ -33,3 +33,18 @@ double? positivoOuNulo(double? valor, String campo) {
   }
   return valor;
 }
+
+/// Recusa [texto] com mais de [maximo] letras, o tamanho da coluna no banco.
+///
+/// Sem isto, o MySQL recusa o texto longo com um "Erro de persistência" que
+/// não diz o porquê, e sem o banco o texto passava: o limite fica igual nos
+/// dois modos. Devolve o próprio [texto] (null continua null).
+String? dentroDoLimite(String? texto, String campo, int maximo) {
+  if (texto != null && texto.length > maximo) {
+    throw DadoInvalidoException(
+      campo,
+      'use até $maximo letras (tem ${texto.length})',
+    );
+  }
+  return texto;
+}

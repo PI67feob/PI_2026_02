@@ -673,7 +673,9 @@ void main() {
       });
 
       aplicacoes.bancoIndisponivel = false;
-      expect(mensagem, 'Erro de persistência: salvar aplicação');
+      // Antes de salvar, o serviço procura uma aplicação igual no mesmo dia;
+      // com o banco fora, a falha já aparece nessa leitura.
+      expect(mensagem, startsWith('Erro de persistência:'));
       expect(await aplicacoes.listarTodos(), isEmpty);
     });
 

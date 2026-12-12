@@ -1,8 +1,10 @@
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/dose_invalida_exception.dart';
+import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
 import 'package:caderno_fazenda/logica/calculos_calda.dart';
+import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
 import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/logica/totais_desperdicio.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
@@ -92,8 +94,17 @@ class AplicacaoService {
     double? horasAteChuva,
     MotivoReaplicacao? motivoReaplicacao,
     String? observacao,
+    bool confirmado = false,
   }) async {
     _exigirTaxa(taxaLitrosPorHa);
+    conferirDataDaAplicacao(data);
+    if (!confirmado && taxaLitrosPorHa > taxaCaldaMaximaComum) {
+      throw ValorForaDoComumException(
+        'taxa (L/ha)',
+        '${taxaLitrosPorHa.toStringAsFixed(0)} L/ha de calda é muito; drone '
+            'usa 10 a 20 e trator 200 a 600. Confira se não sobrou um zero',
+      );
+    }
 
     final operacao = await _operacoes.exigirPorId(operacaoId, 'operação');
     final aplicador = await _aplicadores.exigirPorId(aplicadorId, 'aplicador');
@@ -115,6 +126,13 @@ class AplicacaoService {
     final chuva = decisaoDeChuva(aplicacao);
     if (chuva == DecisaoChuva.reaplicar) {
       aplicacao.motivoReaplicacao ??= MotivoReaplicacao.chuva;
+    }
+
+    if (!confirmado) {
+      for (final item in aplicacao.insumos) {
+        conferirDoseRealizada(item, item.doseRealizada);
+      }
+      await _conferirRepetida(aplicacao);
     }
 
     final avaliacoes = <AvaliacaoInsumo>[];
@@ -193,6 +211,36 @@ class AplicacaoService {
       }
     }
     return totalizarPorUnidade(doses);
+  }
+
+  /// Já existe uma aplicação igual (mesmo dia, operação, talhões e
+  /// produtos)? Quase sempre é Enter duas vezes ou duas pessoas lançando a
+  /// mesma ficha, e o estoque descontaria em dobro.
+  Future<void> _conferirRepetida(Aplicacao nova) async {
+    Set<int?> ids(Iterable<Object?> itens) => {
+      for (final i in itens)
+        switch (i) {
+          Talhao t => t.id,
+          AplicacaoInsumo a => a.insumo.id,
+          _ => null,
+        },
+    };
+    final talhoes = ids(nova.talhoes);
+    final insumos = ids(nova.insumos);
+    final doDia = await _aplicacoes.listarPorPeriodo(nova.data, nova.data);
+    for (final a in doDia) {
+      if (a.operacao.id == nova.operacao.id &&
+          ids(a.talhoes).containsAll(talhoes) &&
+          talhoes.containsAll(ids(a.talhoes)) &&
+          ids(a.insumos).containsAll(insumos) &&
+          insumos.containsAll(ids(a.insumos))) {
+        throw ValorForaDoComumException(
+          'aplicação',
+          'já existe uma igual no mesmo dia (nº ${a.id}), com os mesmos '
+              'talhões e produtos',
+        );
+      }
+    }
   }
 
   void _exigirTaxa(double taxa) {
@@ -362,4 +410,42 @@ class AplicacaoService {
       statusSobredose: status,
     );
   }
+}
+
+/// Recusa a data de aplicação absurda: antes de [anoMinimoAplicacao] ou mais
+/// de [diasNoFuturoMaximoAplicacao] dias no futuro (01/01/0026, 2099...).
+/// Uma aplicação assim some da safra certa sem ninguém perceber.
+void conferirDataDaAplicacao(DateTime data, {DateTime? hoje}) {
+  final agora = hoje ?? DateTime.now();
+  final limite = DateTime(
+    agora.year,
+    agora.month,
+    agora.day + diasNoFuturoMaximoAplicacao,
+  );
+  if (data.year < anoMinimoAplicacao || data.isAfter(limite)) {
+    throw DadoInvalidoException(
+      'data da aplicação',
+      '${data.day}/${data.month}/${data.year} não parece certa; use uma data '
+          'de $anoMinimoAplicacao até ${limite.year}',
+    );
+  }
+}
+
+/// Dose aplicada mais de [doseVezesPrevistaMaximaComum] vezes a prevista é
+/// quase sempre vírgula esquecida: lança [ValorForaDoComumException].
+void conferirDoseRealizada(AplicacaoInsumo item, double? realizada) {
+  if (realizada != null &&
+      realizada > item.dosePrevista * doseVezesPrevistaMaximaComum) {
+    throw ValorForaDoComumException(
+      'dose de ${item.insumo.nome}',
+      'a aplicada (${_numero(realizada)} ${item.unidade.texto}) é mais de '
+          '${doseVezesPrevistaMaximaComum.toInt()} vezes a prevista '
+          '(${_numero(item.dosePrevista)}); confira a vírgula',
+    );
+  }
+}
+
+String _numero(double v) {
+  final texto = v.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '');
+  return texto.replaceAll('.', ',');
 }

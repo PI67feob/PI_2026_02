@@ -56,6 +56,7 @@ List<String> _registrarDemonstracao({
   String horas = '2,5',
   String imprevisto = '',
   String confirmar = '',
+  bool repetida = false,
 }) {
   return [
     '2', // Registrar aplicação
@@ -70,6 +71,8 @@ List<String> _registrarDemonstracao({
     imprevisto, // imprevisto da lista (vazio = nenhum; a chuva marca sozinha)
     'Teste do menu', // observação
     confirmar, // Enter confirma
+    // Igual a uma já gravada no mesmo dia: o programa pergunta de novo.
+    if (repetida) 's',
   ];
 }
 
@@ -589,7 +592,8 @@ void main() {
       expect(
         saida,
         contains(
-          'Não foi possível acessar os dados: Erro de persistência: salvar aplicação',
+          // A primeira ida ao banco é a procura de uma aplicação igual.
+          'Não foi possível acessar os dados: Erro de persistência: ',
         ),
       );
       expect(saida, contains('Causa técnica: banco fora do ar'));
@@ -960,7 +964,7 @@ void main() {
       final repos = await _comExemplo();
       final sessao = await _rodar([
         ..._registrarDemonstracao(), // 2,5 h: reaplicar
-        ..._registrarDemonstracao(horas: '12'), // sem problema
+        ..._registrarDemonstracao(horas: '12', repetida: true), // sem problema
         '3', '5', '', // lista e volta
         '0',
         '0',
@@ -1021,9 +1025,20 @@ void main() {
       final repos = await _comExemplo();
       final sessao = await _rodar([
         ..._registrarDemonstracao(), // 1: chuva (automático)
-        ..._registrarDemonstracao(horas: '12', imprevisto: '2'), // 2: sol/calor
-        ..._registrarDemonstracao(horas: '12'), // 3: sem problema
-        ..._registrarDemonstracao(horas: '12', imprevisto: '2'), // 4: sol/calor
+        ..._registrarDemonstracao(
+          horas: '12',
+          imprevisto: '2',
+          repetida: true,
+        ), // 2: sol/calor
+        ..._registrarDemonstracao(
+          horas: '12',
+          repetida: true,
+        ), // 3: sem problema
+        ..._registrarDemonstracao(
+          horas: '12',
+          imprevisto: '2',
+          repetida: true,
+        ), // 4: sol/calor
         '3', '6', '0',
         '0',
       ], repositorios: repos);

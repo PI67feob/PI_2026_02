@@ -34,7 +34,7 @@ abstract class Aplicador extends Entidade {
   String? get modelo => _modelo;
 
   set modelo(String? valor) {
-    _modelo = textoOpcional(valor);
+    _modelo = dentroDoLimite(textoOpcional(valor), 'modelo', 100);
   }
 
   /// Capacidade máxima em litros; nula quando ainda não foi levantada.

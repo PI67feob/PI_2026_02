@@ -160,11 +160,17 @@ class MenuManutencao {
     if (!_aprovar(mudancas, avisos: avisos)) {
       return;
     }
-    final corrigido = await _talhaoService.corrigir(
-      talhao.id!,
-      nome: nome,
-      hectares: hectares,
+    final corrigido = await _ui.comConfirmacao(
+      (confirmado) => _talhaoService.corrigir(
+        talhao.id!,
+        nome: nome,
+        hectares: hectares,
+        confirmado: confirmado,
+      ),
     );
+    if (corrigido == null) {
+      return;
+    }
     _ui.sucesso(
       'Talhão corrigido: [${corrigido.id}] ${descreverTalhao(corrigido)}',
     );
@@ -384,6 +390,7 @@ class MenuManutencao {
     if (!_aprovar(mudancas, avisos: avisos, padrao: !suspeita)) {
       return;
     }
+    // A dose fora do comum já foi mostrada e aprovada logo acima.
     final corrigida = await _servico.corrigirAplicacao(
       aplicacao.id!,
       data: data,
@@ -391,6 +398,7 @@ class MenuManutencao {
       horasAteChuva: horas,
       motivoReaplicacao: motivo,
       dosesRealizadas: doses,
+      confirmado: true,
     );
     _ui.sucesso('Aplicação corrigida:');
     _mostrarAplicacao(corrigida);

@@ -38,7 +38,7 @@ class LeituraPlanilha {
 /// O separador é descoberto pela primeira linha: vírgula (Google Sheets) ou
 /// ponto e vírgula (Excel em português).
 List<List<String>> lerCsv(String texto) {
-  if (texto.startsWith('﻿')) {
+  if (texto.startsWith('\uFEFF')) {
     texto = texto.substring(1);
   }
   final primeiraLinha = texto.split('\n').first;
@@ -47,10 +47,29 @@ List<List<String>> lerCsv(String texto) {
           ','.allMatches(primeiraLinha).length
       ? ';'
       : ',';
+  // Uma aspa aberta e nunca fechada (arquivo editado à mão) engoliria o
+  // resto do arquivo num campo só. Quando isso acontece, aquela aspa passa a
+  // valer como letra comum e o arquivo é lido de novo.
+  final aspasComoLetra = <int>{};
+  while (true) {
+    final (linhas, aspaSemPar) = _lerCsv(texto, separador, aspasComoLetra);
+    if (aspaSemPar == null) {
+      return linhas;
+    }
+    aspasComoLetra.add(aspaSemPar);
+  }
+}
+
+(List<List<String>>, int?) _lerCsv(
+  String texto,
+  String separador,
+  Set<int> aspasComoLetra,
+) {
   final linhas = <List<String>>[];
   var linha = <String>[];
   final campo = StringBuffer();
   var entreAspas = false;
+  var inicioAspas = -1;
   for (var i = 0; i < texto.length; i++) {
     final c = texto[i];
     if (entreAspas) {
@@ -64,8 +83,9 @@ List<List<String>> lerCsv(String texto) {
       } else {
         campo.write(c);
       }
-    } else if (c == '"') {
+    } else if (c == '"' && !aspasComoLetra.contains(i)) {
       entreAspas = true;
+      inicioAspas = i;
     } else if (c == separador) {
       linha.add(campo.toString());
       campo.clear();
@@ -78,11 +98,14 @@ List<List<String>> lerCsv(String texto) {
       campo.write(c);
     }
   }
+  if (entreAspas) {
+    return (linhas, inicioAspas);
+  }
   if (campo.isNotEmpty || linha.isNotEmpty) {
     linha.add(campo.toString());
     linhas.add(linha);
   }
-  return linhas;
+  return (linhas, null);
 }
 
 /// Põe aspas no campo se ele tiver vírgula, aspas ou quebra de linha.
@@ -170,7 +193,15 @@ LeituraPlanilha lerPlanilha(String texto) {
           'Linha $numeroDaLinha ($produto): $coluna "$bruto" não é número.',
         );
       }
-      return valor == null || valor < 0 ? null : valor;
+      if (valor != null && valor < 0) {
+        avisos.add(
+          'Linha $numeroDaLinha ($produto): $coluna "$bruto" é negativo e '
+          'ficou em branco. Se é devolução ou desconto, lance como uma linha '
+          'à parte ou corrija na planilha.',
+        );
+        return null;
+      }
+      return valor;
     }
 
     final unidade = campo(linha, 'Unidade medida');

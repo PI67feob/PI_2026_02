@@ -1,3 +1,5 @@
+import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
+import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
 import 'package:caderno_fazenda/exceptions/talhao_invalido_exception.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/repositories/interfaces/area_repository.dart';
@@ -26,7 +28,11 @@ class TalhaoService {
     required String nome,
     required double hectares,
     int? id,
+    bool confirmado = false,
   }) async {
+    if (!confirmado) {
+      _conferirHectares(hectares);
+    }
     final area = await _areas.exigirPorId(areaId, 'área');
     final existente = await _talhoes.buscarPorAreaENome(areaId, nome);
     if (existente != null) {
@@ -57,7 +63,11 @@ class TalhaoService {
     int talhaoId, {
     String? nome,
     double? hectares,
+    bool confirmado = false,
   }) async {
+    if (!confirmado && hectares != null) {
+      _conferirHectares(hectares);
+    }
     final talhao = await _talhoes.exigirPorId(talhaoId, 'talhão');
     // Um talhão montado só para conferir os valores novos: se algum for
     // inválido, o erro sai aqui, antes de mexer no talhão gravado.
@@ -91,7 +101,23 @@ class TalhaoService {
 
   /// Corrige o tamanho de um talhão. Lança [TalhaoInvalidoException] se os
   /// hectares não forem maiores que zero.
-  Future<Talhao> corrigirHectares(int talhaoId, double hectares) {
-    return corrigir(talhaoId, hectares: hectares);
+  Future<Talhao> corrigirHectares(
+    int talhaoId,
+    double hectares, {
+    bool confirmado = false,
+  }) {
+    return corrigir(talhaoId, hectares: hectares, confirmado: confirmado);
+  }
+
+  /// Talhão grande demais quase sempre é vírgula esquecida (28000 em vez de
+  /// 2,8): lança [ValorForaDoComumException] para quem chamou perguntar.
+  static void _conferirHectares(double hectares) {
+    if (hectares.isFinite && hectares > hectaresMaximoComum) {
+      throw ValorForaDoComumException(
+        'tamanho do talhão',
+        '${hectares.toStringAsFixed(2)} ha é muito grande; confira se não '
+            'faltou a vírgula',
+      );
+    }
   }
 }

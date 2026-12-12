@@ -8,9 +8,9 @@ import 'package:test/test.dart';
 /// "O usuário é capaz de tudo": o que acontece com cada texto esquisito que
 /// alguém pode digitar no terminal ou deixar numa planilha.
 ///
-/// Os casos marcados com `skip: 'PROBLEMA Pn ...'` mostram um comportamento
-/// que hoje está errado (lista em docs/durabilidade/testes_de_abuso.md).
-/// Quando a correção for aprovada e feita, é só tirar o skip.
+/// Os problemas P1 a P19 encontrados aqui (lista em
+/// docs/durabilidade/testes_de_abuso.md) já foram corrigidos; os testes
+/// que antes eram pulados agora conferem a correção.
 void main() {
   group('lerNumero (terminal)', () {
     const aceitos = <String, double>{
@@ -63,15 +63,12 @@ void main() {
       });
     }
 
-    test('número enorme vira double finito (não quebra)', () {
-      final valor = lerNumero('9' * 400);
-      expect(valor, isNotNull);
-      expect(valor!.isFinite, isFalse, reason: 'documenta: vira infinito');
+    test('número enorme é recusado (não vira infinito)', () {
+      expect(lerNumero('9' * 400), isNull);
     });
 
     test(
       '"1.500" (mil e quinhentos, como o brasileiro escreve) não vira 1,5',
-      skip: 'PROBLEMA P1: lerNumero lê "1.500" como 1,5 e não avisa',
       () {
         expect(lerNumero('1.500'), anyOf(isNull, 1500));
       },
@@ -122,16 +119,10 @@ void main() {
       });
     }
 
-    test(
-      'ano absurdo (0026, 9999) é recusado',
-      skip:
-          'PROBLEMA P2: lerData aceita 01/01/0026 e 01/01/9999 (erro de '
-          'digitação vira aplicação no ano 26 ou 9999 e some da safra)',
-      () {
-        expect(lerData('01/01/0026'), isNull);
-        expect(lerData('01/01/9999'), isNull);
-      },
-    );
+    test('ano absurdo (0026, 9999) é recusado', () {
+      expect(lerData('01/01/0026'), isNull);
+      expect(lerData('01/01/9999'), isNull);
+    });
   });
 
   group('lerIds (terminal)', () {
@@ -143,14 +134,10 @@ void main() {
         expect(lerIds(texto), isNull);
       });
     }
-    test(
-      'número negativo ou zero é recusado',
-      skip: 'PROBLEMA P3: lerIds aceita "-1" e "0" (vira "não existe" depois)',
-      () {
-        expect(lerIds('-1'), isNull);
-        expect(lerIds('0'), isNull);
-      },
-    );
+    test('número negativo ou zero é recusado', () {
+      expect(lerIds('-1'), isNull);
+      expect(lerIds('0'), isNull);
+    });
     test('id repetido ("1,1") devolve repetido; o serviço é que recusa', () {
       expect(lerIds('1,1'), [1, 1]);
     });
@@ -243,15 +230,9 @@ void main() {
         expect(lerDataBr(texto), esperados[texto]);
       });
     }
-    test(
-      'ano de 2 dígitos acima de 50 é século passado ou recusado',
-      skip:
-          'PROBLEMA P4 (leve): "01/01/99" vira 2099; uma nota antiga digitada '
-          'assim cai 73 anos no futuro',
-      () {
-        expect(lerDataBr('01/01/99'), anyOf(isNull, DateTime(1999)));
-      },
-    );
+    test('ano de 2 dígitos acima de 50 é século passado ou recusado', () {
+      expect(lerDataBr('01/01/99'), anyOf(isNull, DateTime(1999)));
+    });
   });
 
   group('formatação nunca quebra', () {
@@ -271,16 +252,10 @@ void main() {
         expect(texto, contains('R\$'));
       });
     }
-    test(
-      'reais(NaN) e reais(infinito) não quebram a tela',
-      skip:
-          'PROBLEMA P5 (leve): reais(NaN) lança erro; hoje nenhuma conta '
-          'conhecida gera NaN, mas uma divisão por zero nova derrubaria a tela',
-      () {
-        expect(() => reais(double.nan), returnsNormally);
-        expect(() => reais(double.infinity), returnsNormally);
-      },
-    );
+    test('reais(NaN) e reais(infinito) não quebram a tela', () {
+      expect(() => reais(double.nan), returnsNormally);
+      expect(() => reais(double.infinity), returnsNormally);
+    });
     test('centavos arredonda meio centavo para cima', () {
       expect(centavos(0.005), 0.01);
       expect(centavos(2.675), anyOf(2.68, 2.67));

@@ -8,9 +8,32 @@ negativos, zero, enormes, vazios, só espaços, emoji, acentos, datas
 impossíveis, arquivos cortados e maliciosos, JSON torto, envio repetido,
 duplo clique e PIN chutado.
 
-Nenhum comportamento do programa foi mudado. Cada problema abaixo tem um
-teste marcado com `skip: 'PROBLEMA Pn'`: quando a correção for aprovada e
-feita, tira-se o `skip` e o teste passa a vigiar.
+**Todos corrigidos (12/12/2026, aprovado pelo joao: "Corrige todos").**
+P1 a P19 no PR 36; C1 a C7 no PR 34. Os testes que antes eram pulados com
+`skip: 'PROBLEMA Pn'` agora rodam e vigiam a correção.
+
+## Como cada um foi corrigido
+
+| # | Correção |
+|---|---|
+| P1 | No terminal, "1.500" e "1.500,50" valem mil e quinhentos (como na planilha). "2.8" continua 2,8. Número enorme é recusado. |
+| P2 | Terminal e planilha aceitam ano de 1900 a 2100. A aplicação só é gravada de 2000 até um ano à frente de hoje (regra firme, sem "gravar mesmo assim"). |
+| P3 | `lerIds` recusa 0 e negativos. |
+| P4 | Ano de 2 dígitos acima de 50 vira 19xx ("01/01/99" = 1999). |
+| P5 | `reais(NaN)` mostra "R$ —" em vez de quebrar. |
+| P6 / P9 | Limites do banco conferidos antes de gravar, com frase: observação 255 letras, nome de área/talhão/operação 100, produto 150, tipo 80, marca e modelo 100, chuva até 9.999 h. |
+| P7 / P8 / P12 | Acima de calda 1.000 L/ha, dose realizada 10× a prevista ou talhão de 500 ha, o terminal avisa e pergunta "Gravar mesmo assim?" (padrão: não). Limites em `lib/logica/limites_de_bom_senso.dart`. |
+| P10 | Aplicação igual no mesmo dia (mesma operação, talhões e produtos) pede confirmação antes de gravar de novo. |
+| P13 | Valor negativo na planilha de notas entra na lista de linhas com problema. |
+| P14 | Aspa sem par: o arquivo é relido tratando a aspa como letra, e a linha é avisada. As compras de baixo não somem. |
+| P15 | "NaN"/"Infinity" no XML viram 0; se o total ficar negativo, a linha vai sem valor e com aviso "confira na nota". |
+| P16 | Folha com funcionário repetido no mês (ou guias repetidas) é barrada antes de gravar, com a lista de quem repetiu. Nada é gravado pela metade. |
+| P18 | Cheque "123" e "000123" são o mesmo número na conferência. |
+| P19 | Pagamento com data mais de 365 dias à frente aparece na conferência. |
+
+No painel web, um valor "fora do comum" aparece como mensagem de erro (sem
+o botão de "gravar mesmo assim"): quem quiser gravar mesmo assim usa o
+terminal. O registro pelo celular (PR 34) chama o mesmo serviço ao aprovar.
 
 ## O que aguentou bem
 
@@ -35,7 +58,7 @@ feita, tira-se o `skip` e o teste passa a vigiar.
   5 aprovações ao mesmo tempo (cria uma aplicação só); aprovar e recusar
   juntos.
 
-## Problemas encontrados
+## Problemas encontrados (lista original, antes das correções)
 
 ### Prioridade alta (dá número errado sem ninguém perceber)
 
@@ -74,7 +97,6 @@ feita, tira-se o `skip` e o teste passa a vigiar.
 
 ```
 dart test test/robustez                 # os que não precisam de banco
-dart test --run-skipped test/robustez   # mostra os problemas acima falhando
 dart test -t mysql test/robustez        # contra o MySQL (ver LEIA-ME.md)
 ```
 

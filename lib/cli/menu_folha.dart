@@ -447,6 +447,15 @@ class MenuFolha {
     }
     final atuais = await _repo.carregar();
     final juntos = atuais.juntar(novos);
+    final repetidos = ligacoesDaFolhaQueFaltam(juntos);
+    if (repetidos.isNotEmpty) {
+      _ui.aviso(
+        'Nada foi gravado: o arquivo tem ${repetidos.length} repetição(ões). '
+        'Corrija na planilha e traga de novo:',
+      );
+      _paginar([for (final r in repetidos) '    $r']);
+      return;
+    }
     await _repo.gravar(juntos);
     _ui.sucesso(
       'Folha trazida. Agora há ${juntos.meses.length} meses na folha.',

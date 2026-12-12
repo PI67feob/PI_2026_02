@@ -63,10 +63,6 @@ void main() {
     });
     test(
       'aspas abertas e nunca fechadas não engolem o resto do arquivo calado',
-      skip:
-          'PROBLEMA P14: uma aspa sem par (arquivo editado à mão) junta todas '
-          'as linhas seguintes num campo só; as compras dali para baixo somem '
-          'sem aviso',
       () {
         final linhas = lerCsv('a,b\n"quebrado,1\nc,d\ne,f\n');
         expect(linhas.length, greaterThanOrEqualTo(4));
@@ -142,22 +138,15 @@ void main() {
       expect(r.itens, hasLength(10000));
       expect(relogio.elapsed, lessThan(const Duration(seconds: 5)));
     });
-    test(
-      'valor negativo (devolução/desconto) gera aviso em vez de sumir',
-      skip:
-          'PROBLEMA P13: uma linha com "Valor total" negativo (ex.: '
-          'devolução) perde o valor sem aviso nenhum; o total do ano fica '
-          'maior que o real',
-      () {
-        final idxP = cabecalhoDaPlanilha.indexOf('Produto');
-        final idxV = cabecalhoDaPlanilha.indexOf('Valor total');
-        final campos = List.filled(cabecalhoDaPlanilha.length, '');
-        campos[idxP] = 'Devolução adubo';
-        campos[idxV] = '"-150,00"';
-        final r = lerPlanilha('$cabecalho\n${campos.join(',')}');
-        expect(r.avisos, isNotEmpty);
-      },
-    );
+    test('valor negativo (devolução/desconto) gera aviso em vez de sumir', () {
+      final idxP = cabecalhoDaPlanilha.indexOf('Produto');
+      final idxV = cabecalhoDaPlanilha.indexOf('Valor total');
+      final campos = List.filled(cabecalhoDaPlanilha.length, '');
+      campos[idxP] = 'Devolução adubo';
+      campos[idxV] = '"-150,00"';
+      final r = lerPlanilha('$cabecalho\n${campos.join(',')}');
+      expect(r.avisos, isNotEmpty);
+    });
     test('valor e data estragados geram aviso, não erro', () {
       final idxP = cabecalhoDaPlanilha.indexOf('Produto');
       final idxV = cabecalhoDaPlanilha.indexOf('Valor total');
@@ -211,27 +200,20 @@ void main() {
       final n = lerNotaXml(xml);
       expect(n.itens.first.valorProdutos, 0);
     });
-    test(
-      '"NaN" ou "Infinity" no XML não chegam às contas',
-      skip:
-          'PROBLEMA P15: double.tryParse aceita "NaN" e "Infinity"; um XML '
-          'com esse texto leva NaN para a prévia e a tela de reais quebra '
-          '(ver P5)',
-      () {
-        final xml = xmlBom.replaceFirst(
-          RegExp(r'<vProd>[^<]*</vProd>'),
-          '<vProd>NaN</vProd>',
-        );
-        final n = lerNotaXml(xml);
-        for (final i in n.itens) {
-          expect(i.valorProdutos.isFinite, isTrue);
-          expect(i.quantidade.isFinite, isTrue);
-        }
-        for (final l in linhasDaNota(n, HistoricoCompras(const []))) {
-          expect(() => reais(l.item.valorTotal ?? 0), returnsNormally);
-        }
-      },
-    );
+    test('"NaN" ou "Infinity" no XML não chegam às contas', () {
+      final xml = xmlBom.replaceFirst(
+        RegExp(r'<vProd>[^<]*</vProd>'),
+        '<vProd>NaN</vProd>',
+      );
+      final n = lerNotaXml(xml);
+      for (final i in n.itens) {
+        expect(i.valorProdutos.isFinite, isTrue);
+        expect(i.quantidade.isFinite, isTrue);
+      }
+      for (final l in linhasDaNota(n, HistoricoCompras(const []))) {
+        expect(() => reais(l.item.valorTotal ?? 0), returnsNormally);
+      }
+    });
     test('a mesma nota duas vezes é reconhecida como repetida', () {
       final n = lerNotaXml(xmlBom);
       final primeira = linhasDaNota(n, HistoricoCompras(const []));

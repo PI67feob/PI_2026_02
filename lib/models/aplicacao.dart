@@ -7,6 +7,9 @@ import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
 
+/// Maior número de horas até a chuva que cabe no banco (`DECIMAL(6,2)`).
+const double horasAteChuvaMaximo = 9999;
+
 /// Uma aplicação feita na fazenda: o que foi aplicado, onde, com o quê, quando.
 ///
 /// É a classe central do domínio e é feita por composição: uma [Operacao], um
@@ -77,7 +80,7 @@ class Aplicacao extends Entidade {
   String? get observacao => _observacao;
 
   set observacao(String? valor) {
-    _observacao = textoOpcional(valor);
+    _observacao = dentroDoLimite(textoOpcional(valor), 'observação', 255);
   }
 
   /// Horas entre o fim da aplicação e a chuva; nulo quando não choveu ou não
@@ -91,6 +94,13 @@ class Aplicacao extends Entidade {
     }
     if (valor != null && valor < 0) {
       throw DadoInvalidoException('chuva (horas)', 'não pode ser negativa');
+    }
+    if (valor != null && valor > horasAteChuvaMaximo) {
+      // A coluna do banco é DECIMAL(6,2). Mais que isso é mais de um ano.
+      throw DadoInvalidoException(
+        'chuva (horas)',
+        'use até ${horasAteChuvaMaximo.toInt()} horas',
+      );
     }
     _horasAteChuva = valor;
   }

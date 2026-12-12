@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/folha/consultas_folha.dart';
 import 'package:caderno_fazenda/folha/folha_repository.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
@@ -101,6 +103,15 @@ class FolhaRepositoryMysql implements FolhaRepository {
 
   @override
   Future<void> gravar(DadosFolha dados) {
+    final repetidos = ligacoesDaFolhaQueFaltam(dados);
+    if (repetidos.isNotEmpty) {
+      throw DadoInvalidoException(
+        'folha',
+        'cada funcionário só pode aparecer uma vez em cada mês, e as guias '
+            'uma vez por mês. Repetido: ${repetidos.take(5).join('; ')}'
+            '${repetidos.length > 5 ? ' (e mais ${repetidos.length - 5})' : ''}',
+      );
+    }
     return _banco.usar('gravar a folha', (conexao) async {
       await conexao.transactional((t) async {
         await t.execute('DELETE FROM folha_lancamento');

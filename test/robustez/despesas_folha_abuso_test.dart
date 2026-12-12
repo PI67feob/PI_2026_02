@@ -137,16 +137,10 @@ void main() {
       final d = dados(pagamentos: [cheque('000123'), cheque('000123')]);
       expect(tipos(d), contains(TipoProblemaDespesa.chequeRepetido));
     });
-    test(
-      '"123" e "000123" são o mesmo cheque',
-      skip:
-          'PROBLEMA P18 (leve): o número do cheque é comparado como texto; '
-          '"123" e "000123" passam como cheques diferentes',
-      () {
-        final d = dados(pagamentos: [cheque('123'), cheque('000123')]);
-        expect(tipos(d), contains(TipoProblemaDespesa.chequeRepetido));
-      },
-    );
+    test('"123" e "000123" são o mesmo cheque', () {
+      final d = dados(pagamentos: [cheque('123'), cheque('000123')]);
+      expect(tipos(d), contains(TipoProblemaDespesa.chequeRepetido));
+    });
     test('cheque sem número é apontado', () {
       expect(
         tipos(dados(pagamentos: [cheque('   ')])),
@@ -174,22 +168,16 @@ void main() {
       expect(diasComCheque(d.pagamentos.single, hoje), lessThan(0));
       expect(tipos(d), isNot(contains(TipoProblemaDespesa.chequeParado)));
     });
-    test(
-      'pagamento com data muito no futuro (2062) é apontado',
-      skip:
-          'PROBLEMA P19 (leve): data de pagamento digitada errada (2062) não '
-          'é apontada na conferência',
-      () {
-        final p = Pagamento(
-          conta: 'Energia',
-          mesDaConta: out,
-          forma: FormaPagamento.pix,
-          valor: 10,
-          data: DateTime(2062, 10, 5),
-        );
-        expect(conferirDespesas(dados(pagamentos: [p]), hoje), isNotEmpty);
-      },
-    );
+    test('pagamento com data muito no futuro (2062) é apontado', () {
+      final p = Pagamento(
+        conta: 'Energia',
+        mesDaConta: out,
+        forma: FormaPagamento.pix,
+        valor: 10,
+        data: DateTime(2062, 10, 5),
+      );
+      expect(conferirDespesas(dados(pagamentos: [p]), hoje), isNotEmpty);
+    });
   });
 
   group('antes de gravar no MySQL', () {
@@ -290,19 +278,9 @@ void main() {
       expect(resumoDoAno(d, 2026), hasLength(1));
       expect(resumoDoAno(d, 2025), hasLength(1));
     });
-    test(
-      'funcionário repetido no mês é barrado antes de gravar no MySQL',
-      skip:
-          'PROBLEMA P16: a conferência aponta, mas a gravação segue; no MySQL '
-          'a regra UNIQUE (funcionário, mês) derruba a importação inteira com '
-          'erro técnico. Falta uma checagem antes, como a das despesas',
-      () {
-        final d = DadosFolha(lancamentos: [l('Fulano'), l('Fulano')]);
-        expect(ligacoesDaFolhaQueFaltam(d), isNotEmpty);
-      },
-    );
+    test('funcionário repetido no mês é barrado antes de gravar no MySQL', () {
+      final d = DadosFolha(lancamentos: [l('Fulano'), l('Fulano')]);
+      expect(ligacoesDaFolhaQueFaltam(d), isNotEmpty);
+    });
   });
 }
-
-/// Ainda não existe (ver P16). Fica aqui para o teste compilar.
-List<String> ligacoesDaFolhaQueFaltam(DadosFolha dados) => const [];

@@ -41,7 +41,8 @@ double? lerValorBr(String? texto) {
 }
 
 /// Lê uma data `dd/mm/aaaa` (ou `dd/mm/aa`) ou `aaaa-mm-dd` (como vem do XML e
-/// do banco). Devolve null se a data não existir (`31/02/2026`).
+/// do banco). Devolve null se a data não existir (`31/02/2026`) ou se o ano
+/// for absurdo (antes de 1900 ou depois de 2100).
 DateTime? lerDataBr(String? texto) {
   if (texto == null) {
     return null;
@@ -57,7 +58,9 @@ DateTime? lerDataBr(String? texto) {
     mes = int.parse(br.group(2)!);
     ano = int.parse(br.group(3)!);
     if (ano < 100) {
-      ano += 2000;
+      // Ano de 2 dígitos: até 50 é deste século (26 = 2026); acima, do
+      // passado (99 = 1999), para uma nota antiga não cair no futuro.
+      ano += ano <= 50 ? 2000 : 1900;
     }
   } else if (iso != null) {
     ano = int.parse(iso.group(1)!);
@@ -65,6 +68,9 @@ DateTime? lerDataBr(String? texto) {
     dia = int.parse(iso.group(3)!);
   } else {
     return null;
+  }
+  if (ano < 1900 || ano > 2100) {
+    return null; // 0026, 9999: erro de digitação
   }
   final data = DateTime(ano, mes, dia);
   if (data.day != dia || data.month != mes || data.year != ano) {
@@ -123,6 +129,11 @@ String _milhares(String inteiro) {
 
 /// Dinheiro como se escreve no Brasil: `R$ 1.234,56`, `-R$ 10,00`.
 String reais(double valor) {
+  if (!valor.isFinite) {
+    // Conta que deu errado (divisão por zero): mostra um traço em vez de
+    // derrubar a tela.
+    return 'R\$ —';
+  }
   final negativo = valor < 0;
   final centavos = (valor.abs() * 100).round();
   final inteiro = _milhares((centavos ~/ 100).toString());

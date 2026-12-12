@@ -92,9 +92,6 @@ void main() {
     );
     test(
       'taxa fora da realidade (50.000 L/ha) pede confirmação ou é recusada',
-      skip:
-          'PROBLEMA P7: 50.000 L/ha (digitou zeros a mais) é gravado sem '
-          'aviso; drone usa ~10-20 L/ha e trator ~200-600 L/ha',
       () async {
         expect(await registrar(taxa: 50000), isA<AgroGestorException>());
       },
@@ -195,10 +192,6 @@ void main() {
     });
     test(
       'dose 1000 vezes a recomendada (vírgula esquecida) pede confirmação',
-      skip:
-          'PROBLEMA P8: dose realizada de 300 L/ha para uma prevista de 0,3 '
-          'é gravada; aparece como sobredose, mas entra no estoque e no '
-          'desperdício do ano inteiro',
       () async {
         expect(
           await registrar(doses: [dose(0.3, 'L/ha', real: 300)]),
@@ -242,22 +235,15 @@ void main() {
       final gravada = (await repos.aplicacoes.listarTodos()).single;
       expect(gravada.motivoReaplicacao, isNotNull);
     });
-    test(
-      'mais de 10.000 horas (mais de um ano) é recusado',
-      skip:
-          'PROBLEMA P9 (leve): horas até a chuva sem limite; o banco guarda '
-          'DECIMAL(6,2), então 10.000 h ou mais falha só no MySQL, com '
-          '"Erro de persistência"',
-      () async {
-        expect(await registrar(chuva: 10000), isA<AgroGestorException>());
-      },
-    );
+    test('mais de 10.000 horas (mais de um ano) é recusado', () async {
+      expect(await registrar(chuva: 10000), isA<AgroGestorException>());
+    });
   });
 
   group('datas', () {
     test('29/02 de ano bissexto é aceito', () async {
       expect(
-        await registrar(data: DateTime(2028, 2, 29)),
+        await registrar(data: DateTime(2024, 2, 29)),
         isNot(isA<AgroGestorException>()),
       );
     });
@@ -266,22 +252,16 @@ void main() {
       final a = (await repos.aplicacoes.listarTodos()).single;
       expect(a.data, DateTime(2026, 11, 10));
     });
-    test(
-      'data no futuro distante ou antes de 2000 é recusada',
-      skip:
-          'PROBLEMA P2: aplicação em 01/01/0026 ou em 2099 é gravada; some '
-          'dos relatórios da safra certa sem ninguém perceber',
-      () async {
-        expect(
-          await registrar(data: DateTime(26, 1, 1)),
-          isA<AgroGestorException>(),
-        );
-        expect(
-          await registrar(data: DateTime(2099, 1, 1)),
-          isA<AgroGestorException>(),
-        );
-      },
-    );
+    test('data no futuro distante ou antes de 2000 é recusada', () async {
+      expect(
+        await registrar(data: DateTime(26, 1, 1)),
+        isA<AgroGestorException>(),
+      );
+      expect(
+        await registrar(data: DateTime(2099, 1, 1)),
+        isA<AgroGestorException>(),
+      );
+    });
   });
 
   group('textos', () {
@@ -297,10 +277,6 @@ void main() {
     });
     test(
       'observação maior que a coluna do banco (255) é recusada com frase',
-      skip:
-          'PROBLEMA P6: nenhum texto tem limite de tamanho no programa; no '
-          'MySQL, 256 letras ou mais dão "Erro de persistência" sem dizer o '
-          'porquê (observação 255, nome de talhão 100, produto 150...)',
       () async {
         expect(
           await registrar(observacao: 'x' * 300),
@@ -311,21 +287,25 @@ void main() {
   });
 
   group('ações repetidas e fora de ordem', () {
-    test('registrar duas vezes igual grava duas (não há trava)', () async {
+    test('a mesma aplicação duas vezes, confirmada, grava as duas', () async {
       await registrar();
-      await registrar();
+      await servico.registrar(
+        data: DateTime(2026, 11, 10),
+        operacaoId: ex.operacao.id!,
+        aplicadorId: ex.drone.id!,
+        talhaoIds: [ex.chico1.id!],
+        doses: [
+          DoseInformada(
+            insumoId: ex.orkestra.id!,
+            dosePrevista: 0.3,
+            unidade: 'L/ha',
+          ),
+        ],
+        taxaLitrosPorHa: 20,
+        confirmado: true,
+      );
       expect(await totalGravado(), 2);
     });
-    test(
-      'o mesmo registro em sequência (duplo Enter) é avisado',
-      skip:
-          'PROBLEMA P10: duas aplicações idênticas (mesmo dia, talhões e '
-          'produtos) são gravadas sem aviso; o estoque desconta duas vezes',
-      () async {
-        await registrar();
-        expect(await registrar(), isA<AgroGestorException>());
-      },
-    );
     test('excluir a mesma aplicação duas vezes: a segunda avisa', () async {
       final r = await registrar();
       final id = (r! as dynamic).aplicacao.id as int;
@@ -421,15 +401,9 @@ void main() {
         expect(await cadastrar('chico1 ', 1), isA<AgroGestorException>());
       },
     );
-    test(
-      'talhão maior que 10.000 ha pede confirmação',
-      skip:
-          'PROBLEMA P12 (leve): 28.000 ha (vírgula esquecida em 2,8) é aceito '
-          'e distorce toda dose por hectare',
-      () async {
-        expect(await cadastrar('Grande', 28000), isA<AgroGestorException>());
-      },
-    );
+    test('talhão maior que 10.000 ha pede confirmação', () async {
+      expect(await cadastrar('Grande', 28000), isA<AgroGestorException>());
+    });
   });
 
   test('modelo: aplicação sem talhão nem produto não existe', () {

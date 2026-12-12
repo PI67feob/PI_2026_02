@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
@@ -68,23 +69,17 @@ void main() {
         });
       }
 
-      test(
-        'nome maior que a coluna é recusado com frase, não "Erro de persistência"',
-        skip:
-            'PROBLEMA P6: no MySQL, 101 letras num nome de área dão '
-            'PersistenciaException (o usuário não sabe que é o tamanho)',
-        () async {
-          Object? erro;
-          try {
-            final a = await repos.areas.salvar(Area(nome: 'A' * 101));
-            areasCriadas.add(a.id!);
-          } on AgroGestorException catch (e) {
-            erro = e;
-          }
-          expect(erro, isA<AgroGestorException>());
-          expect(erro, isNot(isA<PersistenciaException>()));
-        },
-      );
+      test('nome maior que a coluna é recusado com frase, não "Erro de persistência"', () async {
+        Object? erro;
+        try {
+          final a = await repos.areas.salvar(Area(nome: 'A' * 101));
+          areasCriadas.add(a.id!);
+        } on AgroGestorException catch (e) {
+          erro = e;
+        }
+        expect(erro, isA<AgroGestorException>());
+        expect(erro, isNot(isA<PersistenciaException>()));
+      });
 
       test(
         'o servidor está em modo estrito (não corta texto calado)',
@@ -140,24 +135,22 @@ void main() {
           isNot(isA<AgroGestorException>()),
         );
       });
-      test(
-        'observação de 300 letras: hoje vira "Erro de persistência" (P6)',
-        () async {
-          expect(await registrar(obs: 'x' * 300), isA<PersistenciaException>());
-        },
-      );
-      test(
-        'chuva de 10.000 h: hoje vira "Erro de persistência" (P9)',
-        () async {
-          expect(await registrar(chuva: 10000), isA<PersistenciaException>());
-        },
-      );
+      test('observação de 300 letras é recusada com frase (P6)', () async {
+        final r = await registrar(obs: 'x' * 300);
+        expect(r, isA<DadoInvalidoException>());
+        expect(r.toString(), contains('255'));
+      });
+      test('chuva de 10.000 h é recusada com frase (P9)', () async {
+        final r = await registrar(chuva: 10000);
+        expect(r, isA<DadoInvalidoException>());
+        expect(r.toString(), contains('9999'));
+      });
     },
   );
 
   test(
-    'folha com o mesmo funcionário duas vezes no mês: hoje a importação '
-    'inteira falha no MySQL (P16)',
+    'folha com o mesmo funcionário duas vezes no mês é barrada antes do '
+    'MySQL, com o nome de quem repetiu (P16)',
     skip: !temBanco || (amb['DB_FOLHA_USER'] ?? '').isEmpty || !podeApagar
         ? 'precisa de DB_HOST, DB_FOLHA_* e CADERNO_TESTE_PODE_APAGAR=sim'
         : null,
@@ -175,10 +168,11 @@ void main() {
               ],
             ),
           );
-        } on PersistenciaException catch (e) {
+        } on AgroGestorException catch (e) {
           erro = e;
         }
-        expect(erro, isA<PersistenciaException>());
+        expect(erro, isA<DadoInvalidoException>());
+        expect(erro.toString(), contains('Fulano duas vezes'));
       } finally {
         await inicio.repositorio.gravar(DadosFolha());
         await inicio.conexao?.fechar();

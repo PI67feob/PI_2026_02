@@ -466,6 +466,7 @@ void main() {
             horasAteChuva: 1.5,
             motivoReaplicacao: MotivoReaplicacao.chuva,
             dosesRealizadas: {ex.orkestra.id!: 320},
+            confirmado: true,
           ),
           throwsA(isA<PersistenciaException>()),
         );
