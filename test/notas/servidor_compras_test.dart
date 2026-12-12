@@ -118,10 +118,36 @@ void main() {
     final (s1, html) = await pedir('/');
     expect(s1, 200);
     expect(html, contains('Compras da fazenda'));
+    expect(html, contains('NF por tipo'));
+    expect(html, contains('href="#nf-tipo"'));
+    expect(html, contains('Mês passado'));
+    expect(html, contains('value="mes-1">Janeiro'));
+    expect(html, contains('value="mes-3">Março'));
+    expect(html, contains('value="mes-12">Dezembro'));
+    expect(html, contains('Escolher mês e ano…'));
+    expect(html, contains('cds--g10'));
+    expect(html, contains('cds--header'));
+    expect(html, isNot(contains('fonts.googleapis.com')));
+    expect(html, isNot(contains('1.www.s81c.com')));
     final (s2, json) = await pedir('/api/resumo');
     expect(s2, 200);
     expect(jsonDecode(json)['linhas'], 0);
     final (s3, _) = await pedir('/api/nao-existe');
     expect(s3, 400);
+
+    for (final caminho in [
+      '/assets/carbon.min.css',
+      '/assets/caderno-carbon.css',
+      '/assets/ui-shell.js',
+      '/assets/fonts/ibm-plex-sans-latin-400-normal.woff2',
+    ]) {
+      final resp = await (await cliente.get(
+        '127.0.0.1',
+        servidor.port,
+        caminho,
+      )).close();
+      await resp.drain<void>();
+      expect(resp.statusCode, 200, reason: 'Falhou ativo $caminho');
+    }
   });
 }

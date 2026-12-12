@@ -9,6 +9,7 @@ import 'package:caderno_fazenda/notas/nfe_xml.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/painel/pagina_painel.dart';
 import 'package:caderno_fazenda/notas/planilha_csv.dart';
+import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 
 /// O painel no navegador: uma página com abas (resumo, mês a mês, tipo, loja,
 /// produtos, preço, notas, importar, conferir) e uma pequena API em JSON.
@@ -33,9 +34,18 @@ class ServidorCompras {
   /// Atende um pedido HTTP. Com [prefixo] (ex.: `/compras`), o painel de
   /// compras funciona dentro de outro servidor, no endereço `/compras/`.
   Future<void> atender(HttpRequest pedido, {String prefixo = ''}) async {
+    var caminho = pedido.uri.path;
+    if (prefixo.isNotEmpty &&
+        caminho.startsWith(prefixo) &&
+        caminho != prefixo) {
+      caminho = caminho.substring(prefixo.length);
+    }
+    if (await tentarServirAtivoCarbon(pedido, caminho)) {
+      return;
+    }
     final resposta = pedido.response;
     try {
-      var caminho = pedido.uri.path;
+      caminho = pedido.uri.path;
       if (prefixo.isNotEmpty && caminho == prefixo) {
         // Sem a barra no fim, os endereços relativos da página quebrariam.
         resposta.statusCode = HttpStatus.movedPermanently;

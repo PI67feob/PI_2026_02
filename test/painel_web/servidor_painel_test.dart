@@ -58,12 +58,18 @@ void main() {
   test('exibe aviso AWS offline, carrega exemplos, registra aplicacao/estoque e renderiza abas', () async {
     final base = Uri.parse(servidor.url!);
 
-    // Pagina inicial com banner offline
+    // Pagina inicial com banner offline e UI Shell Carbon sem CDN
     final home = await _requisitar(cliente, 'GET', base);
     expect(home.status, HttpStatus.ok);
     expect(home.corpo, contains('AVISO SOBRE O BANCO NA AWS'));
-    expect(home.corpo, contains('1. Nova Aplicação'));
-    expect(home.corpo, contains('2. Estoque (Galpão)'));
+    expect(home.corpo, contains('cds--g10'));
+    expect(home.corpo, contains('cds--header'));
+    expect(home.corpo, contains('Nova Aplicação'));
+    expect(home.corpo, contains('Estoque'));
+    expect(home.corpo, contains('Compras e Notas'));
+    expect(home.corpo, isNot(contains('fonts.googleapis.com')));
+    expect(home.corpo, isNot(contains('1.www.s81c.com')));
+    expect(home.corpo, isNot(contains('https://')));
 
     // Carrega dados de exemplo (POST /acao/exemplo)
     final loadEx = await _requisitar(
@@ -163,5 +169,62 @@ void main() {
     );
     expect(despHtml.corpo, contains('Orkestra SC'));
     expect(despHtml.corpo, contains('drone'));
+  });
+
+  test('serve ativos locais do Carbon e fontes IBM Plex 100% offline e unifica /compras/', () async {
+    final base = Uri.parse(servidor.url!);
+
+    final compras = await _requisitar(
+      cliente,
+      'GET',
+      base.resolve('/compras/'),
+    );
+    expect(compras.status, HttpStatus.ok);
+    expect(compras.corpo, contains('Compras da fazenda'));
+    expect(compras.corpo, contains('NF por tipo'));
+    expect(compras.corpo, contains('href="#nf-tipo"'));
+    expect(compras.corpo, contains('Mês passado'));
+    expect(compras.corpo, contains('value="mes-1">Janeiro'));
+    expect(compras.corpo, contains('value="mes-12">Dezembro'));
+    expect(compras.corpo, contains('cds--g10'));
+    expect(compras.corpo, contains('cds--header'));
+    expect(compras.corpo, contains('Nova Aplicação'));
+    expect(compras.corpo, isNot(contains('fonts.googleapis.com')));
+    expect(compras.corpo, isNot(contains('1.www.s81c.com')));
+
+    final ativos = [
+      (caminho: '/assets/carbon.min.css', tipo: 'text/css'),
+      (caminho: '/assets/caderno-carbon.css', tipo: 'text/css'),
+      (caminho: '/assets/ui-shell.js', tipo: 'application/javascript'),
+      (caminho: '/assets/favicon.svg', tipo: 'image/svg+xml'),
+      (
+        caminho: '/assets/fonts/ibm-plex-sans-latin-400-normal.woff2',
+        tipo: 'font/woff2',
+      ),
+      (
+        caminho: '/assets/fonts/ibm-plex-mono-latin-400-normal.woff2',
+        tipo: 'font/woff2',
+      ),
+      (caminho: '/compras/assets/caderno-carbon.css', tipo: 'text/css'),
+    ];
+
+    for (final ativo in ativos) {
+      final req = await cliente.getUrl(base.resolve(ativo.caminho));
+      final res = await req.close();
+      final bytes = await res.fold<List<int>>([], (acc, c) => acc..addAll(c));
+      expect(res.statusCode, HttpStatus.ok, reason: 'Falhou ${ativo.caminho}');
+      expect(
+        res.headers.contentType?.mimeType,
+        ativo.tipo,
+        reason: 'Content-Type inesperado para ${ativo.caminho}',
+      );
+      expect(bytes, isNotEmpty, reason: 'Ativo vazio: ${ativo.caminho}');
+      if (ativo.caminho == '/assets/carbon.min.css') {
+        final css = utf8.decode(bytes);
+        expect(css, contains('.cds--g10'));
+        expect(css, isNot(contains('http://')));
+        expect(css, isNot(contains('https://')));
+      }
+    }
   });
 }

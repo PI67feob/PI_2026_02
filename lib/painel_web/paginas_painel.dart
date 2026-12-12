@@ -8,6 +8,7 @@ import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/painel_web/cabecalho_carbon.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
@@ -66,323 +67,111 @@ class DadosTelaPainel {
   });
 }
 
-/// Gera o HTML completo das páginas do Painel Rural.
+/// Gera o HTML completo das páginas do Painel Rural com IBM Carbon (tema g10).
 String renderizarPaginaPainel(DadosTelaPainel dados) {
   final buffer = StringBuffer();
   final offline = !dados.statusBanco.conectadoAoBanco;
+  final infoAba = _cabecalhoDaAba(dados.abaAtiva);
 
   buffer.writeln('''
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="cds--g10">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Caderno da Fazenda — Controle de Insumos</title>
-  <style>
-    :root {
-      --verde: #1f5c2e;
-      --verde-escuro: #164220;
-      --fundo: #f5f6f2;
-      --cartao: #ffffff;
-      --borda: #cbd5c0;
-      --texto: #1b241c;
-      --suave: #4a5a4c;
-      --alerta-bg: #fff3cd;
-      --alerta-borda: #d99b00;
-      --erro-bg: #fde8e8;
-      --erro-borda: #b91c1c;
-      --ok-bg: #e6f4ea;
-      --ok-borda: #1f7a3e;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
-      font-size: 18px;
-      line-height: 1.45;
-      color: var(--texto);
-      background: var(--fundo);
-    }
-    header {
-      background: var(--verde);
-      color: #fff;
-      padding: 18px 20px;
-    }
-    header h1 {
-      margin: 0 0 6px 0;
-      font-size: 26px;
-    }
-    .subtitulo-topo {
-      font-size: 16px;
-      opacity: 0.95;
-    }
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 18px 16px 48px 16px;
-    }
-    .banner {
-      border-radius: 10px;
-      padding: 16px 18px;
-      margin-bottom: 18px;
-      border: 2px solid;
-      font-weight: 600;
-    }
-    .banner-offline {
-      background: var(--alerta-bg);
-      border-color: var(--alerta-borda);
-      color: #5a3e00;
-    }
-    .banner-online {
-      background: var(--ok-bg);
-      border-color: var(--ok-borda);
-      color: #124d26;
-    }
-    .banner-erro {
-      background: var(--erro-bg);
-      border-color: var(--erro-borda);
-      color: #7f1d1d;
-    }
-    .abas {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-      gap: 10px;
-      margin-bottom: 20px;
-    }
-    .aba {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      min-height: 58px;
-      padding: 12px 14px;
-      background: var(--cartao);
-      border: 2px solid var(--verde);
-      border-radius: 10px;
-      color: var(--verde-escuro);
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 17px;
-    }
-    .aba.ativa {
-      background: var(--verde);
-      color: #ffffff;
-    }
-    .cartao {
-      background: var(--cartao);
-      border: 1px solid var(--borda);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 18px;
-    }
-    h2 {
-      margin: 0 0 12px 0;
-      font-size: 22px;
-      color: var(--verde-escuro);
-    }
-    h3 {
-      margin: 0 0 10px 0;
-      font-size: 19px;
-    }
-    .passo {
-      border-left: 6px solid var(--verde);
-      padding-left: 16px;
-      margin-bottom: 22px;
-    }
-    label {
-      display: block;
-      font-weight: 700;
-      margin: 12px 0 6px 0;
-    }
-    input[type="text"],
-    input[type="number"],
-    input[type="date"],
-    select,
-    textarea {
-      width: 100%;
-      min-height: 50px;
-      padding: 10px 12px;
-      font-size: 18px;
-      border: 2px solid #96a596;
-      border-radius: 8px;
-      background: #fff;
-      color: var(--texto);
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px;
-    }
-    .grid-cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin-bottom: 18px;
-    }
-    .indicador {
-      background: #f0f5ef;
-      border: 2px solid var(--borda);
-      border-radius: 10px;
-      padding: 16px;
-    }
-    .indicador .rotulo {
-      font-size: 15px;
-      color: var(--suave);
-      font-weight: 700;
-    }
-    .indicador .valor {
-      font-size: 26px;
-      font-weight: 800;
-      color: var(--verde-escuro);
-      margin-top: 4px;
-    }
-    .lista-check {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-      margin-top: 8px;
-    }
-    .check-grande {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-height: 52px;
-      padding: 10px 14px;
-      border: 2px solid var(--borda);
-      border-radius: 8px;
-      background: #fafcf9;
-      font-weight: 600;
-      margin: 0;
-      cursor: pointer;
-    }
-    .check-grande input {
-      width: 24px;
-      height: 24px;
-      flex: 0 0 auto;
-    }
-    .btn {
-      display: inline-block;
-      min-height: 54px;
-      padding: 14px 24px;
-      font-size: 18px;
-      font-weight: 700;
-      border: none;
-      border-radius: 10px;
-      cursor: pointer;
-      text-decoration: none;
-      text-align: center;
-      background: var(--verde);
-      color: #fff;
-      margin-top: 14px;
-    }
-    .btn-secundario {
-      background: #3d5242;
-      color: #fff;
-    }
-    .btn-pequeno {
-      min-height: 44px;
-      padding: 8px 14px;
-      font-size: 16px;
-      margin-top: 6px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 10px;
-      font-size: 16px;
-    }
-    th, td {
-      border-bottom: 1px solid var(--borda);
-      padding: 10px 8px;
-      text-align: left;
-      vertical-align: top;
-    }
-    th {
-      background: #eef3ea;
-      font-weight: 700;
-    }
-    .tag {
-      display: inline-block;
-      padding: 4px 10px;
-      border-radius: 6px;
-      font-size: 14px;
-      font-weight: 700;
-    }
-    .tag-ok { background: #dcfce7; color: #166534; }
-    .tag-alerta { background: #fef3c7; color: #92400e; }
-    .tag-critico { background: #fee2e2; color: #991b1b; }
-    .dica {
-      color: var(--suave);
-      font-size: 16px;
-      margin: 6px 0;
-    }
-    .tabela-scroll {
-      overflow-x: auto;
-    }
-  </style>
+  <title>${_esc(infoAba.titulo)} — Caderno de Campo</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/carbon.min.css">
+  <link rel="stylesheet" href="/assets/caderno-carbon.css">
+  <script src="/assets/ui-shell.js" defer></script>
 </head>
-<body>
-  <header>
-    <div class="container" style="padding: 0;">
-      <h1>Caderno da Fazenda — Controle de Insumos</h1>
-      <div class="subtitulo-topo">
-        Origem dos dados: <strong>${_esc(dados.repositoriosDescricao)}</strong>
-      </div>
-    </div>
-  </header>
-  <main class="container">
+<body class="cds--g10">
 ''');
 
+  buffer.writeln(
+    renderizarCabecalhoCarbon(
+      abaAtiva: dados.abaAtiva,
+      badgeStatus: offline ? 'Modo local (sem AWS)' : 'Banco AWS online',
+      statusAlerta: offline,
+    ),
+  );
+
+  buffer.writeln('<main id="main-content" class="cc-main" tabindex="-1">');
+
+  buffer.writeln('''
+  <header class="cc-page-header">
+    <div>
+      <p class="cc-page-header__eyebrow">Caderno de Campo · Fazenda de Café</p>
+      <h1 class="cc-page-header__title">${_esc(infoAba.titulo)}</h1>
+      <p class="cc-page-header__subtitle">${_esc(infoAba.subtitulo)}</p>
+    </div>
+    <div class="cc-page-header__meta">
+      <span class="cds--tag cds--tag--blue cc-tag-full">
+        <span class="cds--tag__label">Origem dos dados: ${_esc(dados.repositoriosDescricao)}</span>
+      </span>
+    </div>
+  </header>
+''');
+
+  buffer.writeln('<section class="cc-notifications" aria-label="Avisos">');
   if (offline) {
-    buffer.writeln('''
-    <div class="banner banner-offline">
-      <div>AVISO SOBRE O BANCO NA AWS: ${_esc(dados.statusBanco.mensagemStatus)}</div>
-      <div style="font-weight: 400; margin-top: 6px;">
-        Você pode testar e registrar normalmente aqui; quando o banco da AWS for reconectado, basta configurar o arquivo <code>.env</code>.
-      </div>
-    </div>
-''');
+    _escreverNotificacaoCarbon(
+      buffer,
+      variante: 'warning',
+      icone: iconeCarbonAlerta,
+      titulo: 'AVISO SOBRE O BANCO NA AWS',
+      subtituloHtml:
+          '${_esc(dados.statusBanco.mensagemStatus)} — Você pode testar e '
+          'registrar normalmente aqui; quando o banco AWS voltar, basta '
+          'configurar o arquivo <code>.env</code>.',
+    );
   } else {
-    buffer.writeln('''
-    <div class="banner banner-online">
-      ${_esc(dados.statusBanco.mensagemStatus)}
-    </div>
-''');
+    _escreverNotificacaoCarbon(
+      buffer,
+      variante: 'success',
+      icone: iconeCarbonSucesso,
+      titulo: 'Banco AWS online',
+      subtituloHtml: _esc(dados.statusBanco.mensagemStatus),
+    );
   }
 
   if (dados.mensagemOk != null) {
-    buffer.writeln(
-      '<div class="banner banner-online">${_esc(dados.mensagemOk)}</div>',
+    _escreverNotificacaoCarbon(
+      buffer,
+      variante: 'success',
+      icone: iconeCarbonSucesso,
+      titulo: 'Registro atualizado',
+      subtituloHtml: _esc(dados.mensagemOk),
     );
   }
   if (dados.mensagemErro != null) {
-    buffer.writeln(
-      '<div class="banner banner-erro">${_esc(dados.mensagemErro)}</div>',
+    _escreverNotificacaoCarbon(
+      buffer,
+      variante: 'error',
+      icone: iconeCarbonErro,
+      titulo: 'Não foi possível concluir',
+      subtituloHtml: _esc(dados.mensagemErro),
+      isAlert: true,
     );
   }
+  buffer.writeln('</section>');
 
   if (dados.talhoes.isEmpty && dados.insumos.isEmpty) {
     buffer.writeln('''
-    <div class="cartao">
-      <h2>Primeira vez usando?</h2>
-      <p class="dica">Ainda não há talhões nem produtos cadastrados. Carregue os dados de exemplo da fazenda com um clique para testar agora:</p>
+    <section class="cc-tile" style="margin-bottom: 1.5rem;">
+      <h2 class="cc-section-title">Primeira vez usando?</h2>
+      <p class="cc-section-subtitle">
+        Ainda não há talhões nem produtos cadastrados. Carregue os dados de
+        exemplo da fazenda com um clique para testar todas as telas agora:
+      </p>
       <form method="post" action="/acao/exemplo">
-        <button type="submit" class="btn">Carregar Dados de Exemplo da Fazenda</button>
+        <button type="submit" class="cds--btn cds--btn--primary cc-btn">
+          Carregar Dados de Exemplo da Fazenda
+        </button>
       </form>
-    </div>
+    </section>
 ''');
   }
-
-  buffer.writeln('<nav class="abas" aria-label="Abas do sistema">');
-  _escreverAba(buffer, 'aplicar', '1. Nova Aplicação', dados.abaAtiva);
-  _escreverAba(buffer, 'estoque', '2. Estoque (Galpão)', dados.abaAtiva);
-  _escreverAba(buffer, 'consumo', '3. Talhão e Safra', dados.abaAtiva);
-  _escreverAba(buffer, 'desperdicio', '4. Desperdício', dados.abaAtiva);
-  _escreverAba(buffer, 'historico', '5. Histórico', dados.abaAtiva);
-  _escreverAba(buffer, 'cadastros', '6. Cadastros', dados.abaAtiva);
-  // As compras e notas fiscais têm painel próprio em /compras/ (lib/notas).
-  buffer.writeln('<a class="aba" href="/compras/">7. Compras e Notas</a>');
-  buffer.writeln('</nav>');
 
   switch (dados.abaAtiva) {
     case 'estoque':
@@ -400,11 +189,9 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       _renderizarAbaAplicar(buffer, dados);
   }
 
-  buffer.writeln('''
-  </main>
-</body>
-</html>
-''');
+  buffer.writeln('</main>');
+  buffer.writeln('</body>');
+  buffer.writeln('</html>');
 
   return buffer.toString();
 }
@@ -413,17 +200,101 @@ extension on DadosTelaPainel {
   String get repositoriosDescricao => statusBanco.repositorios.origem;
 }
 
-void _escreverAba(
-  StringBuffer buffer,
-  String codigo,
-  String rotulo,
-  String ativa,
-) {
-  final classe = codigo == ativa ? 'aba ativa' : 'aba';
-  buffer.writeln('<a class="$classe" href="/?aba=$codigo">$rotulo</a>');
+({String titulo, String subtitulo}) _cabecalhoDaAba(String aba) {
+  return switch (aba) {
+    'estoque' => (
+      titulo: 'Estoque no Galpão',
+      subtitulo:
+          'Acompanhe o saldo físico de cada produto no galpão, veja alertas de '
+          'reposição e anote novas entradas.',
+    ),
+    'consumo' => (
+      titulo: 'Consumo por Talhão e Safra',
+      subtitulo:
+          'Consulte o volume de líquidos (L) e sólidos (kg) aplicados por '
+          'talhão em cada safra cafeeira.',
+    ),
+    'desperdicio' => (
+      titulo: 'Desperdício e Alertas',
+      subtitulo:
+          'Compare a dose prevista pelo agrônomo com a dose realizada por '
+          'produto, talhão, equipamento e imprevisto.',
+    ),
+    'historico' => (
+      titulo: 'Histórico e Auditoria',
+      subtitulo:
+          'Revise aplicações anteriores, informe doses realizadas pendentes e '
+          'acompanhe as alterações registradas.',
+    ),
+    'cadastros' => (
+      titulo: 'Cadastros da Fazenda',
+      subtitulo:
+          'Cadastre áreas, talhões, produtos, equipamentos e operações antes '
+          'de registrar as aplicações.',
+    ),
+    _ => (
+      titulo: 'Nova Aplicação',
+      subtitulo:
+          'Anote em 3 passos simples o que foi aplicado nos talhões; o consumo '
+          'é abatido automaticamente do Estoque no Galpão.',
+    ),
+  };
+}
+
+void _escreverNotificacaoCarbon(
+  StringBuffer buffer, {
+  required String variante,
+  required String icone,
+  required String titulo,
+  required String subtituloHtml,
+  bool isAlert = false,
+}) {
+  final role = isAlert ? 'alert' : 'status';
+  buffer.writeln('''
+  <div class="cds--inline-notification cds--inline-notification--low-contrast cds--inline-notification--$variante cc-notification-full" role="$role">
+    <div class="cds--inline-notification__details">
+      $icone
+      <div class="cds--inline-notification__text-wrapper">
+        <div class="cds--inline-notification__title">${_esc(titulo)}</div>
+        <div class="cds--inline-notification__subtitle">$subtituloHtml</div>
+      </div>
+    </div>
+  </div>
+''');
+}
+
+void _escreverKpiTile(
+  StringBuffer buffer, {
+  required String cor,
+  required String rotulo,
+  required String valor,
+  required String detalhe,
+}) {
+  buffer.writeln('''
+  <article class="cc-tile cc-kpi-tile cc-kpi-tile--$cor">
+    <div class="cc-kpi-label">${_esc(rotulo)}</div>
+    <div class="cc-kpi-value cc-num">${_esc(valor)}</div>
+    <div class="cc-kpi-helper">${_esc(detalhe)}</div>
+  </article>
+''');
+}
+
+String _tagCarbon(String classeCor, String texto) {
+  return '<span class="cds--tag cds--tag--$classeCor">'
+      '<span class="cds--tag__label">${_esc(texto)}</span>'
+      '</span>';
+}
+
+double _larguraPercentual(double valor, double maximo) {
+  if (maximo <= 0 || valor <= 0) {
+    return 0;
+  }
+  final pct = (valor / maximo) * 100;
+  return pct.clamp(2.0, 100.0);
 }
 
 void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
+  final areaTotal = dados.talhoes.fold<double>(0, (s, t) => s + t.hectares);
   final faltam = <String>[
     if (dados.operacoes.isEmpty) 'operação',
     if (dados.aplicadores.isEmpty) 'equipamento',
@@ -431,12 +302,56 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
     if (dados.insumos.isEmpty) 'produto/insumo',
   ];
 
-  buffer.writeln('<div class="cartao">');
-  buffer.writeln('<h2>Anotar Nova Aplicação (3 Passos Simples)</h2>');
+  buffer.writeln('<div class="cc-stack">');
+  buffer.writeln(
+    '<section class="cc-kpi-grid" aria-label="Resumo da fazenda">',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'teal',
+    rotulo: 'Talhões / Área Total',
+    valor: '${dados.talhoes.length} · ${formatarNumero(areaTotal)} ha',
+    detalhe:
+        '${dados.areas.length} ${plural(dados.areas.length, 'área cadastrada', 'áreas cadastradas')}',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'purple',
+    rotulo: 'Produtos',
+    valor: '${dados.insumos.length}',
+    detalhe: 'Insumos cadastrados no sistema',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'cyan',
+    rotulo: 'Equipamentos',
+    valor: '${dados.aplicadores.length}',
+    detalhe: 'Tratores, drones e bombas costais',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'green',
+    rotulo: 'Operações',
+    valor: '${dados.operacoes.length}',
+    detalhe: 'Tipos de trabalho disponíveis',
+  );
+  buffer.writeln('</section>');
+
   if (faltam.isNotEmpty) {
-    buffer.writeln(
-      '<p>Antes de anotar uma aplicação, cadastre: <strong>${_esc(faltam.join(', '))}</strong> na aba <strong>6. Cadastros</strong> ou carregue os dados de exemplo acima.</p>',
-    );
+    buffer.writeln('''
+    <section class="cc-empty-state">
+      <h2 class="cc-empty-state__title">Faltam cadastros para anotar uma aplicação</h2>
+      <p class="cc-empty-state__desc">
+        Antes de anotar uma aplicação, cadastre: <strong>${_esc(faltam.join(', '))}</strong>
+        na aba <strong>Cadastros</strong> ou carregue os dados de exemplo acima.
+      </p>
+      <div class="cc-actions-row">
+        <a class="cds--btn cds--btn--secondary cc-btn" href="/?aba=cadastros">
+          Abrir Cadastros
+        </a>
+      </div>
+    </section>
+''');
     buffer.writeln('</div>');
     return;
   }
@@ -450,15 +365,28 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
   buffer.writeln('<form method="post" action="/acao/aplicar">');
 
   // Passo 1
-  buffer.writeln('<div class="passo">');
-  buffer.writeln('<h3>Passo 1 — Onde aplicou e com qual equipamento</h3>');
-  buffer.writeln('<div class="grid-2">');
-  buffer.writeln('<div><label for="data">Data da aplicação</label>');
+  buffer.writeln('<section class="cc-tile cc-step-tile">');
+  buffer.writeln('''
+    <div class="cc-step-header">
+      <span class="cc-step-badge" aria-hidden="true">1</span>
+      <div>
+        <h2 class="cc-section-title">Onde aplicou e com qual equipamento</h2>
+        <p class="cc-section-subtitle">Escolha a data, o trabalho, o equipamento e marque os talhões.</p>
+      </div>
+    </div>
+''');
+  buffer.writeln('<div class="cc-grid-2">');
   buffer.writeln(
-    '<input id="data" type="date" name="data" value="$dataPadrao" required></div>',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="data">Data da aplicação</label>'
+    '<input id="data" class="cc-input" type="date" name="data" value="$dataPadrao" required>'
+    '</div>',
   );
-  buffer.writeln('<div><label for="operacao_id">Trabalho (operação)</label>');
-  buffer.writeln('<select id="operacao_id" name="operacao_id" required>');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="operacao_id">Trabalho (operação)</label>'
+    '<select id="operacao_id" class="cc-select" name="operacao_id" required>',
+  );
   for (final op in dados.operacoes) {
     buffer.writeln('<option value="${op.id}">${_esc(op.descricao)}</option>');
   }
@@ -466,34 +394,49 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
   buffer.writeln('</div>');
 
   buffer.writeln(
-    '<label for="aplicador_id">Equipamento (trator, drone ou bomba)</label>',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="aplicador_id">Equipamento (trator, drone ou bomba)</label>'
+    '<select id="aplicador_id" class="cc-select" name="aplicador_id" required>',
   );
-  buffer.writeln('<select id="aplicador_id" name="aplicador_id" required>');
   for (final ap in dados.aplicadores) {
     buffer.writeln(
       '<option value="${ap.id}">${_esc(ap.descreverCapacidade())}</option>',
     );
   }
-  buffer.writeln('</select>');
+  buffer.writeln('</select></div>');
 
-  buffer.writeln('<label>Marque os talhões que receberam a aplicação</label>');
-  buffer.writeln('<div class="lista-check">');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<span class="cds--label">Marque os talhões que receberam a aplicação</span>'
+    '<div class="cc-check-grid">',
+  );
   for (final t in dados.talhoes) {
     buffer.writeln('''
-      <label class="check-grande">
+      <label class="cc-check-card">
         <input type="checkbox" name="talhao_ids" value="${t.id}">
         <span>${_esc(descreverTalhao(t))}</span>
       </label>
 ''');
   }
-  buffer.writeln('</div></div>');
+  buffer.writeln('</div></div></section>');
 
   // Passo 2
-  buffer.writeln('<div class="passo">');
-  buffer.writeln('<h3>Passo 2 — Produto e quantidades</h3>');
-  buffer.writeln('<div class="grid-2">');
-  buffer.writeln('<div><label for="insumo_id">Produto (insumo)</label>');
-  buffer.writeln('<select id="insumo_id" name="insumo_id" required>');
+  buffer.writeln('<section class="cc-tile cc-step-tile">');
+  buffer.writeln('''
+    <div class="cc-step-header">
+      <span class="cc-step-badge" aria-hidden="true">2</span>
+      <div>
+        <h2 class="cc-section-title">Produto e quantidades</h2>
+        <p class="cc-section-subtitle">Informe o produto, a medida da ficha, o volume de calda e a dose.</p>
+      </div>
+    </div>
+''');
+  buffer.writeln('<div class="cc-grid-2">');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="insumo_id">Produto (insumo)</label>'
+    '<select id="insumo_id" class="cc-select" name="insumo_id" required>',
+  );
   for (final ins in dados.insumos) {
     buffer.writeln(
       '<option value="${ins.id}">${_esc(descreverInsumo(ins))}</option>',
@@ -501,348 +444,901 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
   }
   buffer.writeln('</select></div>');
 
-  buffer.writeln('<div><label for="unidade">Medida da ficha</label>');
-  buffer.writeln('<select id="unidade" name="unidade" required>');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="unidade">Medida da ficha</label>'
+    '<select id="unidade" class="cc-select" name="unidade" required>',
+  );
   for (final u in const ['mL/ha', 'L/ha', 'L/1000L', 'g/ha', 'kg/ha']) {
     buffer.writeln('<option value="$u">$u</option>');
   }
   buffer.writeln('</select></div>');
   buffer.writeln('</div>');
 
-  buffer.writeln('<div class="grid-2">');
+  buffer.writeln('<div class="cc-grid-2">');
   buffer.writeln(
-    '<div><label for="taxa">Água/calda por hectare (L/ha)</label>'
-    '<input id="taxa" type="text" name="taxa" value="10" placeholder="Ex.: 10" required></div>',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="taxa">Água/calda por hectare (L/ha)</label>'
+    '<input id="taxa" class="cc-input" type="text" name="taxa" value="10" placeholder="Ex.: 10" required>'
+    '</div>',
   );
   buffer.writeln(
-    '<div><label for="dose_prevista">Quanto o agrônomo pediu (previsto)</label>'
-    '<input id="dose_prevista" type="text" name="dose_prevista" placeholder="Ex.: 300" required></div>',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="dose_prevista">Quanto o agrônomo pediu (previsto)</label>'
+    '<input id="dose_prevista" class="cc-input" type="text" name="dose_prevista" placeholder="Ex.: 300" required>'
+    '</div>',
   );
   buffer.writeln('</div>');
 
   buffer.writeln(
-    '<label for="dose_realizada">Quanto foi aplicado de verdade (opcional — deixe em branco se ainda vai aplicar)</label>'
-    '<input id="dose_realizada" type="text" name="dose_realizada" placeholder="Ex.: 345">',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="dose_realizada">Quanto foi aplicado de verdade (opcional — deixe em branco se ainda vai aplicar)</label>'
+    '<input id="dose_realizada" class="cc-input" type="text" name="dose_realizada" placeholder="Ex.: 345">'
+    '</div>',
   );
-  buffer.writeln('</div>');
+  buffer.writeln('</section>');
 
   // Passo 3
-  buffer.writeln('<div class="passo">');
-  buffer.writeln('<h3>Passo 3 — Chuva, imprevisto e salvar</h3>');
-  buffer.writeln('<div class="grid-2">');
+  buffer.writeln('<section class="cc-tile cc-step-tile">');
+  buffer.writeln('''
+    <div class="cc-step-header">
+      <span class="cc-step-badge" aria-hidden="true">3</span>
+      <div>
+        <h2 class="cc-section-title">Chuva, imprevisto e salvar</h2>
+        <p class="cc-section-subtitle">Registre se houve chuva após a aplicação ou motivo para reaplicar.</p>
+      </div>
+    </div>
+''');
+  buffer.writeln('<div class="cc-grid-2">');
   buffer.writeln(
-    '<div><label for="horas_chuva">Horas até chover (deixe vazio se não choveu)</label>'
-    '<input id="horas_chuva" type="text" name="horas_chuva" placeholder="Ex.: 2,5"></div>',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="horas_chuva">Horas até chover (deixe vazio se não choveu)</label>'
+    '<input id="horas_chuva" class="cc-input" type="text" name="horas_chuva" placeholder="Ex.: 2,5">'
+    '</div>',
   );
   buffer.writeln(
-    '<div><label for="motivo">Algum imprevisto para reaplicar?</label>',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="motivo">Algum imprevisto para reaplicar?</label>'
+    '<select id="motivo" class="cc-select" name="motivo">'
+    '<option value="">Nenhum</option>',
   );
-  buffer.writeln('<select id="motivo" name="motivo">');
-  buffer.writeln('<option value="">Nenhum</option>');
   for (final m in MotivoReaplicacao.values) {
-    buffer.writeln('<option value="${m.codigo}">${_esc(m.texto)}</option>');
+    buffer.writeln(
+      '<option value="${_esc(m.codigo)}">${_esc(m.texto)}</option>',
+    );
   }
   buffer.writeln('</select></div>');
   buffer.writeln('</div>');
 
   buffer.writeln(
-    '<label for="observacao">Observação (opcional)</label>'
-    '<input id="observacao" type="text" name="observacao" placeholder="Ex.: Aplicado na parte da manhã">',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="observacao">Observação (opcional)</label>'
+    '<input id="observacao" class="cc-input" type="text" name="observacao" placeholder="Ex.: Aplicado na parte da manhã">'
+    '</div>',
   );
-  buffer.writeln('</div>');
-
   buffer.writeln(
-    '<button type="submit" class="btn">Salvar Aplicação e Calcular</button>',
+    '<div class="cc-actions-row">'
+    '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Salvar Aplicação e Calcular</button>'
+    '</div>',
   );
-  buffer.writeln('</form></div>');
+  buffer.writeln('</section>');
+
+  buffer.writeln('</form>');
+  buffer.writeln('</div>');
 }
 
 void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
   final estoque = dados.estoque!;
+  final itens = estoque.itens;
+  final disponiveis = itens
+      .where((i) => i.situacao == SituacaoEstoque.disponivel)
+      .length;
+  final atencao = itens
+      .where(
+        (i) =>
+            i.situacao == SituacaoEstoque.estoqueBaixo ||
+            i.situacao == SituacaoEstoque.semEntradaInformada,
+      )
+      .length;
+  final faltaRepor = itens
+      .where((i) => i.situacao == SituacaoEstoque.faltaRepor)
+      .length;
 
-  buffer.writeln('<div class="cartao">');
-  buffer.writeln('<h2>Registrar Entrada Física no Galpão</h2>');
+  buffer.writeln('<div class="cc-stack">');
+
+  // 4 KPI tiles
+  buffer.writeln(
+    '<section class="cc-kpi-grid" aria-label="Resumo do estoque">',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'purple',
+    rotulo: 'Produtos no Galpão',
+    valor: '${itens.length}',
+    detalhe: 'Insumos acompanhados no saldo',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'green',
+    rotulo: 'Disponíveis',
+    valor: '$disponiveis',
+    detalhe: 'Com saldo positivo suficiente',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'yellow',
+    rotulo: 'Estoque Baixo / Sem Entrada',
+    valor: '$atencao',
+    detalhe: 'Exigem conferência no galpão',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'red',
+    rotulo: 'Falta Repor',
+    valor: '$faltaRepor',
+    detalhe: 'Saldo insuficiente para o consumo',
+  );
+  buffer.writeln('</section>');
+
+  // Tabela Carbon de Saldo Atual em destaque logo após os tiles
+  buffer.writeln('<section class="cds--data-table-container cc-table-card">');
+  buffer.writeln('<div class="cc-table-header">');
+  buffer.writeln('<h2>Saldo Atual dos Produtos no Galpão</h2>');
+  if (!estoque.incluiEntradasBanco) {
+    buffer.writeln(
+      '<p>No modo local (sem AWS), aparecem as entradas anotadas abaixo nesta sessão e os consumos das aplicações.</p>',
+    );
+  } else {
+    buffer.writeln(
+      '<p>Saldo consolidado com entradas registradas, compras e aplicações realizadas ou planejadas.</p>',
+    );
+  }
+  buffer.writeln('</div>');
+
+  if (itens.isEmpty) {
+    buffer.writeln('''
+    <div class="cc-empty-state">
+      <h3 class="cc-empty-state__title">Nenhum produto cadastrado ainda</h3>
+      <p class="cc-empty-state__desc">Cadastre produtos na aba Cadastros para acompanhar o saldo do galpão.</p>
+      <a class="cds--btn cds--btn--secondary cc-btn" href="/?aba=cadastros">Ir para Cadastros</a>
+    </div>
+''');
+  } else {
+    buffer.writeln('<div class="cc-table-scroll">');
+    buffer.writeln(
+      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
+    );
+    buffer.writeln('<thead><tr>');
+    buffer.writeln('<th>Produto</th>');
+    buffer.writeln('<th>Situação</th>');
+    buffer.writeln('<th class="cc-num">Entrou</th>');
+    buffer.writeln('<th class="cc-num">Aplicado</th>');
+    buffer.writeln('<th class="cc-num">Planejado</th>');
+    buffer.writeln('<th class="cc-num">Saldo Atual</th>');
+    buffer.writeln('<th class="cc-num">Sugestão Repor</th>');
+    buffer.writeln('</tr></thead><tbody>');
+
+    for (final item in itens) {
+      final tagCor = switch (item.situacao) {
+        SituacaoEstoque.disponivel => 'green',
+        SituacaoEstoque.estoqueBaixo => 'warm-gray',
+        SituacaoEstoque.faltaRepor => 'red',
+        SituacaoEstoque.semEntradaInformada => 'warm-gray',
+      };
+      final u = _esc(item.medida);
+      buffer.writeln('<tr>');
+      buffer.writeln(
+        '<td><strong>${_esc(item.insumo.nome)}</strong>'
+        '<div class="cc-subtext">${_esc(item.insumo.tipo)}</div></td>',
+      );
+      buffer.writeln('<td>${_tagCarbon(tagCor, item.situacao.texto)}</td>');
+      if (item.unidadeBase == null) {
+        final avisoSemConv = item.entradasNaoConvertidas > 0
+            ? ' (há ${formatarCompacto(item.entradasNaoConvertidas)} em unidade sem conversão direta)'
+            : '';
+        buffer.writeln(
+          '<td colspan="5">Sem movimentação na base L ou kg$avisoSemConv</td>',
+        );
+      } else {
+        buffer.writeln(
+          '<td class="cc-num">${formatarNumero(item.entradasFisicas)} $u</td>',
+        );
+        buffer.writeln(
+          '<td class="cc-num">${formatarNumero(item.consumoAplicado)} $u</td>',
+        );
+        buffer.writeln(
+          '<td class="cc-num">${formatarNumero(item.reservadoPendente)} $u</td>',
+        );
+        buffer.writeln(
+          '<td class="cc-num"><strong>${formatarNumero(item.saldoAtual)} $u</strong></td>',
+        );
+        buffer.writeln(
+          '<td class="cc-num">${item.sugestaoReposicao > 0 ? '${formatarNumero(item.sugestaoReposicao)} $u' : '—'}</td>',
+        );
+      }
+      buffer.writeln('</tr>');
+    }
+    buffer.writeln('</tbody></table></div>');
+  }
+  buffer.writeln('</section>');
+
+  // Gráfico horizontal comparativo quando houver movimentação
+  final comMovimento = itens
+      .where(
+        (i) =>
+            i.unidadeBase != null &&
+            (i.entradasFisicas > 0 ||
+                i.consumoAplicado > 0 ||
+                i.saldoAtual != 0),
+      )
+      .toList();
+
+  if (comMovimento.isNotEmpty) {
+    var maxValor = 0.0;
+    for (final item in comMovimento) {
+      if (item.entradasFisicas > maxValor) maxValor = item.entradasFisicas;
+      if (item.consumoAplicado > maxValor) maxValor = item.consumoAplicado;
+      final saldoAbs = item.saldoAtual.abs();
+      if (saldoAbs > maxValor) maxValor = saldoAbs;
+    }
+
+    buffer.writeln('<section class="cc-chart-box">');
+    buffer.writeln(
+      '<h2 class="cc-section-title">Comparativo de Movimentação por Produto</h2>',
+    );
+    buffer.writeln(
+      '<p class="cc-section-subtitle">Comparação visual entre o que entrou no galpão, o que já foi aplicado e o saldo atual.</p>',
+    );
+    buffer.writeln('''
+      <div class="cc-chart-legend">
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-3)"></span>Entrou</span>
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-2)"></span>Aplicado</span>
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-1)"></span>Saldo positivo</span>
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-5)"></span>Falta repor</span>
+      </div>
+      <div class="cc-hbar-list">
+''');
+
+    for (final item in comMovimento) {
+      final u = _esc(item.medida);
+      final precisaRepor = item.situacao == SituacaoEstoque.faltaRepor;
+      final corSaldo = precisaRepor
+          ? 'var(--cds-chart-5)'
+          : 'var(--cds-chart-1)';
+      final wEntrou = _larguraPercentual(item.entradasFisicas, maxValor);
+      final wAplicado = _larguraPercentual(item.consumoAplicado, maxValor);
+      final wSaldo = _larguraPercentual(item.saldoAtual.abs(), maxValor);
+
+      buffer.writeln('<div>');
+      buffer.writeln(
+        '<div class="cc-hbar-item__head">'
+        '<strong>${_esc(item.insumo.nome)}</strong>'
+        '<span class="cc-num">'
+        'Entrou: ${formatarNumero(item.entradasFisicas)} $u · '
+        'Aplicado: ${formatarNumero(item.consumoAplicado)} $u · '
+        'Saldo: ${formatarNumero(item.saldoAtual)} $u'
+        '</span>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<div class="cc-hbar-track" title="Entrou">'
+        '<div class="cc-hbar-fill" style="width:${wEntrou.toStringAsFixed(1)}%;background:var(--cds-chart-3);"></div>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<div class="cc-hbar-track" style="margin-top:4px;" title="Aplicado">'
+        '<div class="cc-hbar-fill" style="width:${wAplicado.toStringAsFixed(1)}%;background:var(--cds-chart-2);"></div>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<div class="cc-hbar-track" style="margin-top:4px;" title="Saldo">'
+        '<div class="cc-hbar-fill" style="width:${wSaldo.toStringAsFixed(1)}%;background:$corSaldo;"></div>'
+        '</div>',
+      );
+      buffer.writeln('</div>');
+    }
+    buffer.writeln('</div></section>');
+  }
+
+  // Formulário Registrar Entrada Física no Galpão
+  buffer.writeln('<section class="cc-tile">');
+  buffer.writeln(
+    '<h2 class="cc-section-title">Registrar Entrada Física no Galpão</h2>',
+  );
+  buffer.writeln(
+    '<p class="cc-section-subtitle">Anote produtos que chegaram ao galpão por compra, transferência ou conferência.</p>',
+  );
   if (dados.insumos.isEmpty) {
     buffer.writeln(
-      '<p>Cadastre um produto na aba 6 antes de anotar entrada.</p>',
+      '<p class="cc-subtext">Cadastre um produto na aba Cadastros antes de anotar entrada.</p>',
     );
   } else {
     buffer.writeln('<form method="post" action="/acao/entrada-estoque">');
-    buffer.writeln('<div class="grid-2">');
-    buffer.writeln('<div><label for="est_insumo">Produto</label>');
-    buffer.writeln('<select id="est_insumo" name="insumo_id" required>');
+    buffer.writeln('<div class="cc-grid-2">');
+    buffer.writeln(
+      '<div class="cc-field">'
+      '<label class="cds--label" for="est_insumo">Produto</label>'
+      '<select id="est_insumo" class="cc-select" name="insumo_id" required>',
+    );
     for (final ins in dados.insumos) {
       buffer.writeln(
         '<option value="${ins.id}">${_esc(descreverInsumo(ins))}</option>',
       );
     }
     buffer.writeln('</select></div>');
-    buffer.writeln('<div><label for="est_qtd">Quantidade que chegou</label>');
     buffer.writeln(
-      '<input id="est_qtd" type="text" name="quantidade" placeholder="Ex.: 20" required></div>',
+      '<div class="cc-field">'
+      '<label class="cds--label" for="est_qtd">Quantidade que chegou</label>'
+      '<input id="est_qtd" class="cc-input" type="text" name="quantidade" placeholder="Ex.: 20" required>'
+      '</div>',
     );
     buffer.writeln('</div>');
 
-    buffer.writeln('<div class="grid-2">');
-    buffer.writeln('<div><label for="est_un">Unidade</label>');
-    buffer.writeln('<select id="est_un" name="unidade">');
+    buffer.writeln('<div class="cc-grid-2">');
+    buffer.writeln(
+      '<div class="cc-field">'
+      '<label class="cds--label" for="est_un">Unidade</label>'
+      '<select id="est_un" class="cc-select" name="unidade">',
+    );
     for (final u in const ['L', 'mL', 'kg', 'g', 'ton']) {
       buffer.writeln('<option value="$u">$u</option>');
     }
     buffer.writeln('</select></div>');
-    buffer.writeln('<div><label for="est_obs">Observação (opcional)</label>');
     buffer.writeln(
-      '<input id="est_obs" type="text" name="observacao" placeholder="Ex.: Conferência do galpão"></div>',
+      '<div class="cc-field">'
+      '<label class="cds--label" for="est_obs">Observação (opcional)</label>'
+      '<input id="est_obs" class="cc-input" type="text" name="observacao" placeholder="Ex.: Conferência do galpão">'
+      '</div>',
     );
     buffer.writeln('</div>');
     buffer.writeln(
-      '<button type="submit" class="btn">Anotar Entrada no Galpão</button>',
+      '<div class="cc-actions-row">'
+      '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Anotar Entrada no Galpão</button>'
+      '</div>',
     );
     buffer.writeln('</form>');
   }
+  buffer.writeln('</section>');
+
   buffer.writeln('</div>');
-
-  buffer.writeln('<div class="cartao">');
-  buffer.writeln('<h2>Saldo Atual dos Produtos no Galpão</h2>');
-  if (!estoque.incluiEntradasBanco) {
-    buffer.writeln(
-      '<p class="dica">No modo local (sem AWS), aparecem as entradas anotadas acima nesta sessão e os consumos das aplicações.</p>',
-    );
-  }
-  if (estoque.itens.isEmpty) {
-    buffer.writeln('<p>Nenhum produto cadastrado ainda.</p></div>');
-    return;
-  }
-
-  buffer.writeln('<div class="tabela-scroll"><table><thead><tr>');
-  buffer.writeln(
-    '<th>Produto</th><th>Situação</th><th>Entrou</th><th>Aplicado</th>',
-  );
-  buffer.writeln(
-    '<th>Planejado</th><th>Saldo Atual</th><th>Sugestão Repor</th>',
-  );
-  buffer.writeln('</tr></thead><tbody>');
-
-  for (final item in estoque.itens) {
-    final tagClasse = switch (item.situacao) {
-      SituacaoEstoque.disponivel => 'tag-ok',
-      SituacaoEstoque.estoqueBaixo => 'tag-alerta',
-      SituacaoEstoque.faltaRepor => 'tag-critico',
-      SituacaoEstoque.semEntradaInformada => 'tag-alerta',
-    };
-    final u = item.medida;
-    buffer.writeln('<tr>');
-    buffer.writeln(
-      '<td><strong>${_esc(item.insumo.nome)}</strong><br><span class="dica">${_esc(item.insumo.tipo)}</span></td>',
-    );
-    buffer.writeln(
-      '<td><span class="tag $tagClasse">${_esc(item.situacao.texto)}</span></td>',
-    );
-    if (item.unidadeBase == null) {
-      buffer.writeln(
-        '<td colspan="5">Sem movimentação na base L ou kg'
-        '${item.entradasNaoConvertidas > 0 ? ' (há ${formatarCompacto(item.entradasNaoConvertidas)} em unidade sem conversão direta)' : ''}'
-        '</td>',
-      );
-    } else {
-      buffer.writeln('<td>${formatarNumero(item.entradasFisicas)} $u</td>');
-      buffer.writeln('<td>${formatarNumero(item.consumoAplicado)} $u</td>');
-      buffer.writeln('<td>${formatarNumero(item.reservadoPendente)} $u</td>');
-      buffer.writeln(
-        '<td><strong>${formatarNumero(item.saldoAtual)} $u</strong></td>',
-      );
-      buffer.writeln(
-        '<td>${item.sugestaoReposicao > 0 ? '${formatarNumero(item.sugestaoReposicao)} $u' : '-'}</td>',
-      );
-    }
-    buffer.writeln('</tr>');
-  }
-  buffer.writeln('</tbody></table></div></div>');
 }
 
 void _renderizarAbaConsumo(StringBuffer buffer, DadosTelaPainel dados) {
   final itens = dados.consumoTalhaoSafra!;
+  final talhoesUnicos = itens.map((c) => c.talhao.id).toSet().length;
+  final totalAplicacoes = itens.fold<int>(
+    0,
+    (soma, c) => soma + c.quantidadeAplicacoes,
+  );
+  final totalLitros = itens.fold<double>(
+    0,
+    (soma, c) => soma + c.totalAplicadoLitros,
+  );
+  final totalKg = itens.fold<double>(0, (soma, c) => soma + c.totalAplicadoKg);
 
-  buffer.writeln('<div class="cartao">');
-  buffer.writeln('<h2>Consumo por Talhão e Safra Cafeeira</h2>');
+  buffer.writeln('<div class="cc-stack">');
+
+  // 4 KPI tiles
+  buffer.writeln(
+    '<section class="cc-kpi-grid" aria-label="Totais de consumo">',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'teal',
+    rotulo: 'Talhões com Aplicação',
+    valor: '$talhoesUnicos',
+    detalhe: '${itens.length} linhas de talhão e safra no filtro',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'purple',
+    rotulo: 'Aplicações',
+    valor: '$totalAplicacoes',
+    detalhe: 'Registros somados no período',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'cyan',
+    rotulo: 'Total Líquidos (L)',
+    valor: '${formatarNumero(totalLitros, 3)} L',
+    detalhe: 'Volume total aplicado em litros',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'green',
+    rotulo: 'Total Sólidos (kg)',
+    valor: '${formatarNumero(totalKg, 3)} kg',
+    detalhe: 'Massa total aplicada em quilos',
+  );
+  buffer.writeln('</section>');
+
+  // Filtros Carbon
+  buffer.writeln('<section class="cc-tile">');
+  buffer.writeln('<h2 class="cc-section-title">Filtrar Consumo</h2>');
   buffer.writeln('<form method="get" action="/">');
   buffer.writeln('<input type="hidden" name="aba" value="consumo">');
-  buffer.writeln('<div class="grid-2">');
+  buffer.writeln('<div class="cc-grid-2">');
 
-  buffer.writeln('<div><label for="f_safra">Safra</label>');
-  buffer.writeln('<select id="f_safra" name="safra">');
-  buffer.writeln('<option value="">Todas as safras</option>');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="f_safra">Safra</label>'
+    '<select id="f_safra" class="cc-select" name="safra">'
+    '<option value="">Todas as safras</option>',
+  );
   for (final s in dados.safras) {
     final sel = s == dados.filtroSafra ? ' selected' : '';
     buffer.writeln('<option value="${_esc(s)}"$sel>${_esc(s)}</option>');
   }
   buffer.writeln('</select></div>');
 
-  buffer.writeln('<div><label for="f_area">Área da fazenda</label>');
-  buffer.writeln('<select id="f_area" name="area_id">');
-  buffer.writeln('<option value="">Todas as áreas</option>');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="f_area">Área da fazenda</label>'
+    '<select id="f_area" class="cc-select" name="area_id">'
+    '<option value="">Todas as áreas</option>',
+  );
   for (final a in dados.areas) {
     final sel = a.id == dados.filtroAreaId ? ' selected' : '';
     buffer.writeln('<option value="${a.id}"$sel>${_esc(a.nome)}</option>');
   }
   buffer.writeln('</select></div>');
   buffer.writeln('</div>');
-  buffer.writeln(
-    '<button type="submit" class="btn btn-secundario">Filtrar Consumo</button>',
-  );
-  buffer.writeln('</form></div>');
 
-  buffer.writeln('<div class="cartao">');
+  buffer.writeln(
+    '<div class="cc-actions-row">'
+    '<button type="submit" class="cds--btn cds--btn--secondary cc-btn">Filtrar Consumo</button>'
+    '<a class="cds--btn cds--btn--ghost cc-btn" href="/?aba=consumo">Limpar Filtros</a>'
+    '</div>',
+  );
+  buffer.writeln('</form></section>');
+
   if (itens.isEmpty) {
-    buffer.writeln(
-      '<p>Nenhuma aplicação encontrada para esse filtro.</p></div>',
-    );
+    buffer.writeln('''
+    <section class="cc-empty-state">
+      <h2 class="cc-empty-state__title">Nenhuma aplicação encontrada</h2>
+      <p class="cc-empty-state__desc">Nenhuma aplicação encontrada para esse filtro de safra ou área.</p>
+    </section>
+''');
+    buffer.writeln('</div>');
     return;
   }
 
-  buffer.writeln('<div class="tabela-scroll"><table><thead><tr>');
-  buffer.writeln('<th>Safra</th><th>Talhão</th><th>Aplicações</th>');
+  // Gráfico horizontal de volume aplicado por talhão
+  final comVolume = itens
+      .where((c) => c.totalAplicadoLitros > 0 || c.totalAplicadoKg > 0)
+      .toList();
+  if (comVolume.isNotEmpty) {
+    var maxL = 0.0;
+    var maxKg = 0.0;
+    for (final c in comVolume) {
+      if (c.totalAplicadoLitros > maxL) maxL = c.totalAplicadoLitros;
+      if (c.totalAplicadoKg > maxKg) maxKg = c.totalAplicadoKg;
+    }
+
+    buffer.writeln('<section class="cc-chart-box">');
+    buffer.writeln(
+      '<h2 class="cc-section-title">Volume Aplicado por Talhão</h2>',
+    );
+    buffer.writeln('''
+      <div class="cc-chart-legend">
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-2)"></span>Líquidos (L)</span>
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-3)"></span>Sólidos (kg)</span>
+      </div>
+      <div class="cc-hbar-list">
+''');
+    for (final c in comVolume) {
+      final wL = _larguraPercentual(c.totalAplicadoLitros, maxL);
+      final wKg = _larguraPercentual(c.totalAplicadoKg, maxKg);
+      buffer.writeln('<div>');
+      buffer.writeln(
+        '<div class="cc-hbar-item__head">'
+        '<strong>${_esc(c.talhao.area.nome)} / ${_esc(c.talhao.nome)} · ${_esc(c.safra)}</strong>'
+        '<span class="cc-num">${formatarNumero(c.totalAplicadoLitros, 3)} L · ${formatarNumero(c.totalAplicadoKg, 3)} kg</span>'
+        '</div>',
+      );
+      if (c.totalAplicadoLitros > 0) {
+        buffer.writeln(
+          '<div class="cc-hbar-track" title="Líquidos (L)">'
+          '<div class="cc-hbar-fill" style="width:${wL.toStringAsFixed(1)}%;background:var(--cds-chart-2);"></div>'
+          '</div>',
+        );
+      }
+      if (c.totalAplicadoKg > 0) {
+        buffer.writeln(
+          '<div class="cc-hbar-track" style="margin-top:4px;" title="Sólidos (kg)">'
+          '<div class="cc-hbar-fill" style="width:${wKg.toStringAsFixed(1)}%;background:var(--cds-chart-3);"></div>'
+          '</div>',
+        );
+      }
+      buffer.writeln('</div>');
+    }
+    buffer.writeln('</div></section>');
+  }
+
+  // Tabela Carbon com cabeçalho fixo
+  buffer.writeln('<section class="cds--data-table-container cc-table-card">');
   buffer.writeln(
-    '<th>Líquidos (Aplicado / Média)</th><th>Sólidos (Aplicado / Média)</th>',
+    '<div class="cc-table-header"><h2>Consumo Detalhado por Talhão e Safra</h2></div>',
   );
+  buffer.writeln('<div class="cc-table-scroll">');
+  buffer.writeln(
+    '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
+  );
+  buffer.writeln('<thead><tr>');
+  buffer.writeln('<th>Safra</th>');
+  buffer.writeln('<th>Talhão</th>');
+  buffer.writeln('<th class="cc-num">Aplicações</th>');
+  buffer.writeln('<th class="cc-num">Líquidos (Aplicado / Média)</th>');
+  buffer.writeln('<th class="cc-num">Sólidos (Aplicado / Média)</th>');
   buffer.writeln('<th>Produtos usados</th>');
   buffer.writeln('</tr></thead><tbody>');
 
   for (final c in itens) {
     final produtosTexto = [
       for (final ins in c.insumos)
-        '${ins.insumo.nome}: ${formatarNumero(ins.quantidadeAplicada, 3)} ${ins.unidade.texto.split('/').first}',
+        '${_esc(ins.insumo.nome)}: ${formatarNumero(ins.quantidadeAplicada, 3)} ${_esc(ins.unidade.texto.split('/').first)}',
     ].join('<br>');
 
     buffer.writeln('<tr>');
     buffer.writeln('<td><strong>${_esc(c.safra)}</strong></td>');
     buffer.writeln(
-      '<td><strong>${_esc(c.talhao.area.nome)} / ${_esc(c.talhao.nome)}</strong><br><span class="dica">${formatarNumero(c.talhao.hectares)} ha</span></td>',
+      '<td><strong>${_esc(c.talhao.area.nome)} / ${_esc(c.talhao.nome)}</strong>'
+      '<div class="cc-subtext">${formatarNumero(c.talhao.hectares)} ha</div></td>',
     );
-    buffer.writeln('<td>${c.quantidadeAplicacoes}</td>');
+    buffer.writeln('<td class="cc-num">${c.quantidadeAplicacoes}</td>');
     buffer.writeln(
-      '<td>${formatarNumero(c.totalAplicadoLitros, 3)} L<br><span class="dica">${formatarNumero(c.mediaLitrosPorHa, 3)} L/ha</span></td>',
+      '<td class="cc-num">${formatarNumero(c.totalAplicadoLitros, 3)} L'
+      '<div class="cc-subtext">${formatarNumero(c.mediaLitrosPorHa, 3)} L/ha</div></td>',
     );
     buffer.writeln(
-      '<td>${formatarNumero(c.totalAplicadoKg, 3)} kg<br><span class="dica">${formatarNumero(c.mediaKgPorHa, 3)} kg/ha</span></td>',
+      '<td class="cc-num">${formatarNumero(c.totalAplicadoKg, 3)} kg'
+      '<div class="cc-subtext">${formatarNumero(c.mediaKgPorHa, 3)} kg/ha</div></td>',
     );
     buffer.writeln('<td>$produtosTexto</td>');
     buffer.writeln('</tr>');
   }
-  buffer.writeln('</tbody></table></div></div>');
+  buffer.writeln('</tbody></table></div></section>');
+
+  buffer.writeln('</div>');
 }
 
 void _renderizarAbaDesperdicio(StringBuffer buffer, DadosTelaPainel dados) {
   final rel = dados.desperdicio!;
 
-  buffer.writeln('<div class="cartao">');
-  buffer.writeln('<h2>Resumo de Desperdício e Alertas</h2>');
+  buffer.writeln('<div class="cc-stack">');
+
+  // Filtro por safra
+  buffer.writeln('<section class="cc-tile">');
+  buffer.writeln('<h2 class="cc-section-title">Filtrar Visão por Safra</h2>');
   buffer.writeln('<form method="get" action="/">');
   buffer.writeln('<input type="hidden" name="aba" value="desperdicio">');
-  buffer.writeln('<label for="d_safra">Filtrar por safra</label>');
-  buffer.writeln('<select id="d_safra" name="safra">');
-  buffer.writeln('<option value="">Todas as safras</option>');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="d_safra">Safra</label>'
+    '<select id="d_safra" class="cc-select" name="safra">'
+    '<option value="">Todas as safras</option>',
+  );
   for (final s in dados.safras) {
     final sel = s == dados.filtroSafra ? ' selected' : '';
     buffer.writeln('<option value="${_esc(s)}"$sel>${_esc(s)}</option>');
   }
-  buffer.writeln('</select>');
+  buffer.writeln('</select></div>');
   buffer.writeln(
-    '<button type="submit" class="btn btn-secundario">Atualizar Visão</button>',
+    '<div class="cc-actions-row">'
+    '<button type="submit" class="cds--btn cds--btn--secondary cc-btn">Atualizar Visão</button>'
+    '<a class="cds--btn cds--btn--ghost cc-btn" href="/?aba=desperdicio">Limpar Filtro</a>'
+    '</div>',
   );
-  buffer.writeln('</form></div>');
+  buffer.writeln('</form></section>');
 
   if (rel.totaisGerais.isEmpty && rel.reaplicacoesPorImprevisto.isEmpty) {
-    buffer.writeln(
-      '<div class="cartao"><p>Ainda não há aplicações com dose realizada informada para medir desperdício.</p></div>',
-    );
+    buffer.writeln('''
+    <section class="cc-empty-state">
+      <h2 class="cc-empty-state__title">Sem dados de desperdício ainda</h2>
+      <p class="cc-empty-state__desc">
+        Ainda não há aplicações com dose realizada informada para medir desperdício.
+      </p>
+    </section>
+''');
+    buffer.writeln('</div>');
     return;
   }
 
-  if (rel.totaisGerais.isNotEmpty) {
-    buffer.writeln('<div class="grid-cards">');
+  // KPI tiles por unidade de medida
+  if (rel.totaisGerais.isNotEmpty || rel.reaplicacoesPorImprevisto.isNotEmpty) {
+    buffer.writeln(
+      '<section class="cc-kpi-grid" aria-label="Resumo de desperdício">',
+    );
     for (final t in rel.totaisGerais.values) {
-      final u = t.unidade.split('/').first;
-      buffer.writeln('''
-      <div class="indicador">
-        <div class="rotulo">Desperdício em ${t.unidade}</div>
-        <div class="valor">${formatarNumero(t.volumeDesperdicado, 3)} $u</div>
-        <div class="dica">${formatarNumero(t.percentual, 1)}% acima do previsto (aplicado ${formatarNumero(t.totalRealizado, 3)} $u)</div>
-      </div>
-''');
+      final u = _esc(t.unidade.split('/').first);
+      _escreverKpiTile(
+        buffer,
+        cor: t.volumeDesperdicado > 0 ? 'red' : 'green',
+        rotulo: 'Desperdício em ${t.unidade}',
+        valor: '${formatarNumero(t.volumeDesperdicado, 3)} $u',
+        detalhe:
+            '${formatarNumero(t.percentual, 1)}% acima do previsto '
+            '(aplicado ${formatarNumero(t.totalRealizado, 3)} $u)',
+      );
     }
-    buffer.writeln('</div>');
+    if (rel.reaplicacoesPorImprevisto.isNotEmpty) {
+      final totalReaplic = rel.reaplicacoesPorImprevisto.values.fold<int>(
+        0,
+        (a, b) => a + b,
+      );
+      _escreverKpiTile(
+        buffer,
+        cor: 'yellow',
+        rotulo: 'Reaplicações por Imprevisto',
+        valor: '$totalReaplic',
+        detalhe: 'Ocorrências registradas por chuva ou outro imprevisto',
+      );
+    }
+    buffer.writeln('</section>');
   }
 
+  // Gráfico comparativo Previsto vs Aplicado vs Desperdiçado por insumo
   if (rel.porInsumo.isNotEmpty) {
+    var maxInsumo = 0.0;
+    for (final d in rel.porInsumo) {
+      if (d.previsto > maxInsumo) maxInsumo = d.previsto;
+      if (d.realizado > maxInsumo) maxInsumo = d.realizado;
+      if (d.desperdicado > maxInsumo) maxInsumo = d.desperdicado;
+    }
+
+    buffer.writeln('<section class="cc-chart-box">');
     buffer.writeln(
-      '<div class="cartao"><h3>Por Produto (Insumo)</h3><div class="tabela-scroll"><table><thead><tr>',
+      '<h2 class="cc-section-title">Previsto vs Aplicado vs Desperdiçado por Produto</h2>',
     );
+    buffer.writeln('''
+      <div class="cc-chart-legend">
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-2)"></span>Previsto</span>
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-1)"></span>Aplicado</span>
+        <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-5)"></span>Desperdiçado</span>
+      </div>
+      <div class="cc-hbar-list">
+''');
+    for (final d in rel.porInsumo) {
+      final u = _esc(d.unidade.texto.split('/').first);
+      final wPrev = _larguraPercentual(d.previsto, maxInsumo);
+      final wReal = _larguraPercentual(d.realizado, maxInsumo);
+      final wDesp = _larguraPercentual(d.desperdicado, maxInsumo);
+      buffer.writeln('<div>');
+      buffer.writeln(
+        '<div class="cc-hbar-item__head">'
+        '<strong>${_esc(d.insumo.nome)}</strong>'
+        '<span class="cc-num">'
+        'Previsto: ${formatarNumero(d.previsto, 3)} $u · '
+        'Aplicado: ${formatarNumero(d.realizado, 3)} $u · '
+        'Desperdício: ${formatarNumero(d.desperdicado, 3)} $u'
+        '</span>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<div class="cc-hbar-track" title="Previsto">'
+        '<div class="cc-hbar-fill" style="width:${wPrev.toStringAsFixed(1)}%;background:var(--cds-chart-2);"></div>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<div class="cc-hbar-track" style="margin-top:4px;" title="Aplicado">'
+        '<div class="cc-hbar-fill" style="width:${wReal.toStringAsFixed(1)}%;background:var(--cds-chart-1);"></div>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<div class="cc-hbar-track" style="margin-top:4px;" title="Desperdiçado">'
+        '<div class="cc-hbar-fill" style="width:${wDesp.toStringAsFixed(1)}%;background:var(--cds-chart-5);"></div>'
+        '</div>',
+      );
+      buffer.writeln('</div>');
+    }
+    buffer.writeln('</div></section>');
+
+    // Tabela Carbon Por Produto (Insumo)
+    buffer.writeln('<section class="cds--data-table-container cc-table-card">');
     buffer.writeln(
-      '<th>Produto</th><th>Previsto</th><th>Aplicado</th><th>Desperdiçado</th><th>%</th><th>Alertas</th>',
+      '<div class="cc-table-header"><h2>Por Produto (Insumo)</h2></div>',
     );
+    buffer.writeln('<div class="cc-table-scroll">');
+    buffer.writeln(
+      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
+    );
+    buffer.writeln('<thead><tr>');
+    buffer.writeln('<th>Produto</th>');
+    buffer.writeln('<th class="cc-num">Previsto</th>');
+    buffer.writeln('<th class="cc-num">Aplicado</th>');
+    buffer.writeln('<th class="cc-num">Desperdiçado</th>');
+    buffer.writeln('<th class="cc-num">%</th>');
+    buffer.writeln('<th>Alertas</th>');
     buffer.writeln('</tr></thead><tbody>');
     for (final d in rel.porInsumo) {
-      final u = d.unidade.texto.split('/').first;
+      final u = _esc(d.unidade.texto.split('/').first);
+      final tags = <String>[
+        if (d.ocorrenciasCriticas > 0)
+          _tagCarbon('red', 'Crítico: ${d.ocorrenciasCriticas}'),
+        if (d.ocorrenciasAtencao > 0)
+          _tagCarbon('warm-gray', 'Atenção: ${d.ocorrenciasAtencao}'),
+        if (d.ocorrenciasCriticas == 0 && d.ocorrenciasAtencao == 0)
+          _tagCarbon('green', 'Sem alertas'),
+      ].join(' ');
       buffer.writeln('<tr>');
       buffer.writeln('<td><strong>${_esc(d.insumo.nome)}</strong></td>');
-      buffer.writeln('<td>${formatarNumero(d.previsto, 3)} $u</td>');
-      buffer.writeln('<td>${formatarNumero(d.realizado, 3)} $u</td>');
       buffer.writeln(
-        '<td><strong>${formatarNumero(d.desperdicado, 3)} $u</strong></td>',
+        '<td class="cc-num">${formatarNumero(d.previsto, 3)} $u</td>',
       );
-      buffer.writeln('<td>${formatarNumero(d.percentual, 1)}%</td>');
       buffer.writeln(
-        '<td>Crítico: ${d.ocorrenciasCriticas} | Atenção: ${d.ocorrenciasAtencao}</td>',
+        '<td class="cc-num">${formatarNumero(d.realizado, 3)} $u</td>',
+      );
+      buffer.writeln(
+        '<td class="cc-num"><strong>${formatarNumero(d.desperdicado, 3)} $u</strong></td>',
+      );
+      buffer.writeln(
+        '<td class="cc-num">${formatarNumero(d.percentual, 1)}%</td>',
+      );
+      buffer.writeln('<td>$tags</td>');
+      buffer.writeln('</tr>');
+    }
+    buffer.writeln('</tbody></table></div></section>');
+  }
+
+  // Tabela Carbon Por Talhão
+  if (rel.porTalhao.isNotEmpty) {
+    buffer.writeln('<section class="cds--data-table-container cc-table-card">');
+    buffer.writeln('<div class="cc-table-header"><h2>Por Talhão</h2></div>');
+    buffer.writeln('<div class="cc-table-scroll">');
+    buffer.writeln(
+      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
+    );
+    buffer.writeln('<thead><tr>');
+    buffer.writeln('<th>Talhão</th>');
+    buffer.writeln('<th class="cc-num">Previsto (L)</th>');
+    buffer.writeln('<th class="cc-num">Aplicado (L)</th>');
+    buffer.writeln('<th class="cc-num">Desperdiçado (L)</th>');
+    buffer.writeln('<th class="cc-num">Previsto (kg)</th>');
+    buffer.writeln('<th class="cc-num">Aplicado (kg)</th>');
+    buffer.writeln('<th class="cc-num">Desperdiçado (kg)</th>');
+    buffer.writeln('</tr></thead><tbody>');
+    for (final pt in rel.porTalhao) {
+      buffer.writeln('<tr>');
+      buffer.writeln(
+        '<td><strong>${_esc(pt.talhao.area.nome)} / ${_esc(pt.talhao.nome)}</strong>'
+        '<div class="cc-subtext">${formatarNumero(pt.talhao.hectares)} ha</div></td>',
+      );
+      buffer.writeln(
+        '<td class="cc-num">${formatarNumero(pt.previstoLitros, 3)} L</td>',
+      );
+      buffer.writeln(
+        '<td class="cc-num">${formatarNumero(pt.realizadoLitros, 3)} L</td>',
+      );
+      buffer.writeln(
+        '<td class="cc-num"><strong>${formatarNumero(pt.desperdicadoLitros, 3)} L</strong></td>',
+      );
+      buffer.writeln(
+        '<td class="cc-num">${formatarNumero(pt.previstoKg, 3)} kg</td>',
+      );
+      buffer.writeln(
+        '<td class="cc-num">${formatarNumero(pt.realizadoKg, 3)} kg</td>',
+      );
+      buffer.writeln(
+        '<td class="cc-num"><strong>${formatarNumero(pt.desperdicadoKg, 3)} kg</strong></td>',
       );
       buffer.writeln('</tr>');
     }
-    buffer.writeln('</tbody></table></div></div>');
+    buffer.writeln('</tbody></table></div></section>');
   }
 
+  // Grid com Por Equipamento e Reaplicações por Imprevisto
   if (rel.porEquipamento.isNotEmpty ||
       rel.reaplicacoesPorImprevisto.isNotEmpty) {
-    buffer.writeln('<div class="grid-2">');
+    buffer.writeln('<div class="cc-grid-2">');
     if (rel.porEquipamento.isNotEmpty) {
-      buffer.writeln('<div class="cartao"><h3>Por Equipamento</h3><ul>');
+      buffer.writeln('<section class="cc-tile">');
+      buffer.writeln('<h2 class="cc-section-title">Por Equipamento</h2>');
+      buffer.writeln(
+        '<ul class="cc-hbar-list" style="list-style:none;padding:0;margin:0.75rem 0 0;">',
+      );
       for (final eq in rel.porEquipamento) {
         buffer.writeln(
-          '<li><strong>${_esc(eq.tipo)}</strong> (${eq.aplicacoes} aplic.): '
-          '${formatarNumero(eq.desperdicadoLitros, 3)} L | '
-          '${formatarNumero(eq.desperdicadoKg, 3)} kg</li>',
+          '<li style="padding-bottom:0.5rem;border-bottom:1px solid var(--cds-border-subtle-01);">'
+          '<strong>${_esc(eq.tipo)}</strong> '
+          '${_tagCarbon('blue', '${eq.aplicacoes} aplic.')} '
+          '<div class="cc-subtext cc-num" style="margin-top:0.25rem;">'
+          'Desperdiçado: ${formatarNumero(eq.desperdicadoLitros, 3)} L | '
+          '${formatarNumero(eq.desperdicadoKg, 3)} kg'
+          '</div></li>',
         );
       }
-      buffer.writeln('</ul></div>');
+      buffer.writeln('</ul></section>');
     }
     if (rel.reaplicacoesPorImprevisto.isNotEmpty) {
+      buffer.writeln('<section class="cc-tile">');
       buffer.writeln(
-        '<div class="cartao"><h3>Reaplicações por Imprevisto</h3><ul>',
+        '<h2 class="cc-section-title">Reaplicações por Imprevisto</h2>',
+      );
+      buffer.writeln(
+        '<ul class="cc-hbar-list" style="list-style:none;padding:0;margin:0.75rem 0 0;">',
       );
       for (final m in MotivoReaplicacao.values) {
         final qtd = rel.reaplicacoesPorImprevisto[m];
         if (qtd != null && qtd > 0) {
-          buffer.writeln('<li><strong>${_esc(m.texto)}</strong>: $qtd</li>');
+          buffer.writeln(
+            '<li style="display:flex;justify-content:space-between;align-items:center;'
+            'padding-bottom:0.5rem;border-bottom:1px solid var(--cds-border-subtle-01);">'
+            '<strong>${_esc(m.texto)}</strong>'
+            '${_tagCarbon('red', '$qtd ${plural(qtd, 'vez', 'vezes')}')}'
+            '</li>',
+          );
         }
       }
-      buffer.writeln('</ul></div>');
+      buffer.writeln('</ul></section>');
     }
     buffer.writeln('</div>');
   }
+
+  buffer.writeln('</div>');
 }
 
 void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
   final hist = dados.historico!;
+  final apps = hist.aplicacoes;
+  final totalOk = apps
+      .where(
+        (i) => !i.precisaReaplicar && !i.temSobredose && !i.temDosePendente,
+      )
+      .length;
+  final totalCriticos = apps
+      .where((i) => i.precisaReaplicar || i.temSobredose)
+      .length;
+  final totalPendentes = apps.where((i) => i.temDosePendente).length;
 
-  buffer.writeln('<div class="cartao">');
-  buffer.writeln('<h2>Histórico de Aplicações</h2>');
+  buffer.writeln('<div class="cc-stack">');
+
+  // 4 KPI tiles
+  buffer.writeln(
+    '<section class="cc-kpi-grid" aria-label="Resumo do histórico">',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'purple',
+    rotulo: 'Aplicações no Filtro',
+    valor: '${apps.length}',
+    detalhe: 'Registros encontrados na consulta',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'green',
+    rotulo: 'Sem Alertas (OK)',
+    valor: '$totalOk',
+    detalhe: 'Aplicações dentro dos parâmetros',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'red',
+    rotulo: 'Reaplicar / Sobredose',
+    valor: '$totalCriticos',
+    detalhe: 'Exigem atenção operacional',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'yellow',
+    rotulo: 'Falta Dose Realizada',
+    valor: '$totalPendentes',
+    detalhe: 'Aguardando informar quanto foi aplicado',
+  );
+  buffer.writeln('</section>');
+
+  // Filtros Carbon
+  buffer.writeln('<section class="cc-tile">');
+  buffer.writeln('<h2 class="cc-section-title">Filtrar Histórico</h2>');
   buffer.writeln('<form method="get" action="/">');
   buffer.writeln('<input type="hidden" name="aba" value="historico">');
-  buffer.writeln('<div class="grid-2">');
+  buffer.writeln('<div class="cc-grid-2">');
 
   buffer.writeln(
-    '<div><label for="h_safra">Safra</label><select id="h_safra" name="safra">',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="h_safra">Safra</label>'
+    '<select id="h_safra" class="cc-select" name="safra">'
+    '<option value="">Todas</option>',
   );
-  buffer.writeln('<option value="">Todas</option>');
   for (final s in dados.safras) {
     final sel = s == dados.filtroSafra ? ' selected' : '';
     buffer.writeln('<option value="${_esc(s)}"$sel>${_esc(s)}</option>');
@@ -850,9 +1346,11 @@ void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
   buffer.writeln('</select></div>');
 
   buffer.writeln(
-    '<div><label for="h_talhao">Talhão</label><select id="h_talhao" name="talhao_id">',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="h_talhao">Talhão</label>'
+    '<select id="h_talhao" class="cc-select" name="talhao_id">'
+    '<option value="">Todos</option>',
   );
-  buffer.writeln('<option value="">Todos</option>');
   for (final t in dados.talhoes) {
     final sel = t.id == dados.filtroTalhaoId ? ' selected' : '';
     buffer.writeln(
@@ -862,11 +1360,13 @@ void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
   buffer.writeln('</select></div>');
   buffer.writeln('</div>');
 
-  buffer.writeln('<div class="grid-2">');
+  buffer.writeln('<div class="cc-grid-2">');
   buffer.writeln(
-    '<div><label for="h_insumo">Produto</label><select id="h_insumo" name="insumo_id">',
+    '<div class="cc-field">'
+    '<label class="cds--label" for="h_insumo">Produto</label>'
+    '<select id="h_insumo" class="cc-select" name="insumo_id">'
+    '<option value="">Todos</option>',
   );
-  buffer.writeln('<option value="">Todos</option>');
   for (final i in dados.insumos) {
     final sel = i.id == dados.filtroInsumoId ? ' selected' : '';
     buffer.writeln('<option value="${i.id}"$sel>${_esc(i.nome)}</option>');
@@ -875,179 +1375,290 @@ void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
 
   final checked = dados.filtroApenasAlertas ? ' checked' : '';
   buffer.writeln('''
-  <div style="display:flex;align-items:flex-end;">
-    <label class="check-grande" style="width:100%;">
-      <input type="checkbox" name="alertas" value="1"$checked>
-      <span>Mostrar só aplicações com alerta</span>
-    </label>
-  </div>
+    <div class="cc-field" style="justify-content:flex-end;">
+      <label class="cc-check-card">
+        <input type="checkbox" name="alertas" value="1"$checked>
+        <span>Mostrar só aplicações com alerta</span>
+      </label>
+    </div>
 ''');
   buffer.writeln('</div>');
+
   buffer.writeln(
-    '<button type="submit" class="btn btn-secundario">Filtrar Histórico</button>',
+    '<div class="cc-actions-row">'
+    '<button type="submit" class="cds--btn cds--btn--secondary cc-btn">Filtrar Histórico</button>'
+    '<a class="cds--btn cds--btn--ghost cc-btn" href="/?aba=historico">Limpar Filtros</a>'
+    '</div>',
   );
-  buffer.writeln('</form></div>');
+  buffer.writeln('</form></section>');
 
-  buffer.writeln('<div class="cartao">');
-  if (hist.aplicacoes.isEmpty) {
-    buffer.writeln('<p>Nenhuma aplicação encontrada para esse filtro.</p>');
+  // Lista clara de aplicações
+  if (apps.isEmpty) {
+    buffer.writeln('''
+    <section class="cc-empty-state">
+      <h2 class="cc-empty-state__title">Nenhuma aplicação encontrada</h2>
+      <p class="cc-empty-state__desc">Nenhuma aplicação encontrada para esse filtro.</p>
+    </section>
+''');
   } else {
-    for (final item in hist.aplicacoes) {
+    for (final item in apps) {
       final app = item.aplicacao;
-      buffer.writeln(
-        '<div style="border-bottom:1px solid var(--borda);padding:12px 0;">',
-      );
-      buffer.writeln(
-        '<div><strong>#${app.id} — ${formatarData(app.data)} (Safra ${_esc(item.safra)})</strong> | '
-        '${_esc(app.operacao.descricao)} | ${_esc(app.aplicador.descreverCapacidade())}</div>',
-      );
-      buffer.writeln(
-        '<div class="dica">Talhões: ${_esc(app.talhoes.map((t) => t.nome).join(', '))} (${formatarNumero(app.areaTotalHa)} ha)</div>',
-      );
-      if (item.precisaReaplicar) {
-        buffer.writeln('<span class="tag tag-critico">REAPLICAR</span> ');
-      }
-      if (item.temSobredose) {
-        buffer.writeln('<span class="tag tag-alerta">SOBREDOSE</span> ');
-      }
-      if (item.temDosePendente) {
-        buffer.writeln(
-          '<span class="tag tag-alerta">FALTA DOSE REALIZADA</span> ',
-        );
-      }
-      if (!item.precisaReaplicar &&
-          !item.temSobredose &&
-          !item.temDosePendente) {
-        buffer.writeln('<span class="tag tag-ok">OK</span>');
-      }
+      final tags = <String>[
+        _tagCarbon('blue', 'Safra ${item.safra}'),
+        if (item.precisaReaplicar) _tagCarbon('red', 'REAPLICAR'),
+        if (item.temSobredose) _tagCarbon('warm-gray', 'SOBREDOSE'),
+        if (item.temDosePendente)
+          _tagCarbon('warm-gray', 'FALTA DOSE REALIZADA'),
+        if (!item.precisaReaplicar &&
+            !item.temSobredose &&
+            !item.temDosePendente)
+          _tagCarbon('green', 'OK'),
+      ].join(' ');
 
-      buffer.writeln('<ul>');
+      buffer.writeln('<article class="cc-tile">');
+      buffer.writeln(
+        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">'
+        '<div><strong>#${app.id} — ${formatarData(app.data)}</strong> · '
+        '${_esc(app.operacao.descricao)} · ${_esc(app.aplicador.descreverCapacidade())}</div>'
+        '<div>$tags</div>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<p class="cc-subtext" style="margin:0.5rem 0 0.75rem;">'
+        'Talhões: ${_esc(app.talhoes.map((t) => t.nome).join(', '))} '
+        '(${formatarNumero(app.areaTotalHa)} ha)'
+        '${app.observacao != null ? ' · Obs.: ${_esc(app.observacao)}' : ''}'
+        '</p>',
+      );
+
+      buffer.writeln('<ul style="margin:0;padding-left:1.25rem;">');
       for (final ins in app.insumos) {
-        final u = ins.unidade.texto;
+        final u = _esc(ins.unidade.texto);
         final real = ins.doseRealizada;
         if (real == null) {
           buffer.writeln(
-            '<li><strong>${_esc(ins.insumo.nome)}</strong>: previsto ${formatarCompacto(ins.dosePrevista)} $u — <em>ainda não aplicada</em>'
-            '<form method="post" action="/acao/informar-dose" style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
+            '<li style="margin-bottom:0.5rem;">'
+            '<strong>${_esc(ins.insumo.nome)}</strong>: '
+            'previsto ${formatarCompacto(ins.dosePrevista)} $u — <em>ainda não aplicada</em>'
+            '<form method="post" action="/acao/informar-dose" '
+            'style="margin-top:0.5rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">'
             '<input type="hidden" name="aplicacao_id" value="${app.id}">'
             '<input type="hidden" name="insumo_id" value="${ins.insumo.id}">'
-            '<input type="text" name="dose_realizada" placeholder="Dose aplicada ($u)" style="max-width:220px;min-height:42px;" required>'
-            '<button type="submit" class="btn btn-pequeno">Anotar Dose Aplicada</button>'
+            '<input class="cc-input cc-input--light" type="text" name="dose_realizada" '
+            'placeholder="Dose aplicada ($u)" style="max-width:240px;" required>'
+            '<button type="submit" class="cds--btn cds--btn--primary cc-btn cc-btn-sm">'
+            'Anotar Dose Aplicada</button>'
             '</form></li>',
           );
         } else {
           buffer.writeln(
-            '<li><strong>${_esc(ins.insumo.nome)}</strong>: previsto ${formatarCompacto(ins.dosePrevista)} $u | aplicado ${formatarCompacto(real)} $u</li>',
+            '<li style="margin-bottom:0.25rem;">'
+            '<strong>${_esc(ins.insumo.nome)}</strong>: '
+            'previsto ${formatarCompacto(ins.dosePrevista)} $u | '
+            'aplicado ${formatarCompacto(real)} $u'
+            '</li>',
           );
         }
       }
-      buffer.writeln('</ul></div>');
+      buffer.writeln('</ul></article>');
     }
   }
-  buffer.writeln('</div>');
 
+  // Tabela Carbon de Trilha de Auditoria
   if (hist.auditoria.isNotEmpty) {
+    buffer.writeln('<section class="cds--data-table-container cc-table-card">');
     buffer.writeln(
-      '<div class="cartao"><h3>Trilha de Auditoria (Alterações Recentes)</h3><ul>',
+      '<div class="cc-table-header"><h2>Trilha de Auditoria (Alterações Recentes)</h2></div>',
     );
+    buffer.writeln('<div class="cc-table-scroll">');
+    buffer.writeln(
+      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
+    );
+    buffer.writeln('<thead><tr>');
+    buffer.writeln('<th>Data</th>');
+    buffer.writeln('<th>Ação</th>');
+    buffer.writeln('<th>Resumo</th>');
+    buffer.writeln('<th>Origem</th>');
+    buffer.writeln('</tr></thead><tbody>');
     for (final ev in hist.auditoria.take(15)) {
-      buffer.writeln(
-        '<li>${formatarData(ev.dataHora)} — <strong>[${_esc(ev.acao)}]</strong> ${_esc(ev.resumo)} <span class="dica">(${_esc(ev.origem)})</span></li>',
-      );
+      buffer.writeln('<tr>');
+      buffer.writeln('<td class="cc-num">${formatarData(ev.dataHora)}</td>');
+      buffer.writeln('<td>${_tagCarbon('blue', ev.acao)}</td>');
+      buffer.writeln('<td>${_esc(ev.resumo)}</td>');
+      buffer.writeln('<td class="cc-subtext">${_esc(ev.origem)}</td>');
+      buffer.writeln('</tr>');
     }
-    buffer.writeln('</ul></div>');
+    buffer.writeln('</tbody></table></div></section>');
   }
+
+  buffer.writeln('</div>');
 }
 
 void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
-  buffer.writeln('<div class="grid-2">');
+  final areaTotal = dados.talhoes.fold<double>(0, (s, t) => s + t.hectares);
 
-  // Nova Área
+  buffer.writeln('<div class="cc-stack">');
+
+  // 5 KPI tiles com contagens atuais
+  buffer.writeln(
+    '<section class="cc-kpi-grid" aria-label="Contagens cadastradas">',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'purple',
+    rotulo: 'Áreas',
+    valor: '${dados.areas.length}',
+    detalhe: 'Setores da fazenda',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'teal',
+    rotulo: 'Talhões',
+    valor: '${dados.talhoes.length}',
+    detalhe: '${formatarNumero(areaTotal)} ha cadastrados',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'cyan',
+    rotulo: 'Produtos (Insumos)',
+    valor: '${dados.insumos.length}',
+    detalhe: 'Defensivos e fertilizantes',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'green',
+    rotulo: 'Equipamentos',
+    valor: '${dados.aplicadores.length}',
+    detalhe: 'Aplicadores disponíveis',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'yellow',
+    rotulo: 'Operações',
+    valor: '${dados.operacoes.length}',
+    detalhe: 'Tipos de serviço',
+  );
+  buffer.writeln('</section>');
+
+  buffer.writeln('<div class="cc-grid-2">');
+
+  // 1. Nova Área
   buffer.writeln('''
-  <div class="cartao">
-    <h3>1. Nova Área</h3>
+  <section class="cc-tile">
+    <h2 class="cc-section-title">1. Nova Área</h2>
     <form method="post" action="/acao/cadastro-area">
-      <label for="c_area_nome">Nome da área</label>
-      <input id="c_area_nome" type="text" name="nome" placeholder="Ex.: Sede" required>
-      <button type="submit" class="btn">Cadastrar Área</button>
+      <div class="cc-field">
+        <label class="cds--label" for="c_area_nome">Nome da área</label>
+        <input id="c_area_nome" class="cc-input" type="text" name="nome" placeholder="Ex.: Sede" required>
+      </div>
+      <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Área</button>
     </form>
-  </div>
+  </section>
 ''');
 
-  // Novo Talhão
-  buffer.writeln('<div class="cartao"><h3>2. Novo Talhão</h3>');
+  // 2. Novo Talhão
+  buffer.writeln(
+    '<section class="cc-tile"><h2 class="cc-section-title">2. Novo Talhão</h2>',
+  );
   if (dados.areas.isEmpty) {
-    buffer.writeln('<p>Cadastre uma área primeiro.</p>');
+    buffer.writeln(
+      '<p class="cc-subtext">Cadastre uma área primeiro para vincular o talhão.</p>',
+    );
   } else {
     buffer.writeln('<form method="post" action="/acao/cadastro-talhao">');
     buffer.writeln(
-      '<label for="c_tal_area">Área</label><select id="c_tal_area" name="area_id">',
+      '<div class="cc-field">'
+      '<label class="cds--label" for="c_tal_area">Área</label>'
+      '<select id="c_tal_area" class="cc-select" name="area_id">',
     );
     for (final a in dados.areas) {
       buffer.writeln('<option value="${a.id}">${_esc(a.nome)}</option>');
     }
-    buffer.writeln('</select>');
+    buffer.writeln('</select></div>');
     buffer.writeln(
-      '<label for="c_tal_nome">Nome do talhão</label><input id="c_tal_nome" type="text" name="nome" placeholder="Ex.: Chico1" required>',
+      '<div class="cc-field">'
+      '<label class="cds--label" for="c_tal_nome">Nome do talhão</label>'
+      '<input id="c_tal_nome" class="cc-input" type="text" name="nome" placeholder="Ex.: Chico1" required>'
+      '</div>',
     );
     buffer.writeln(
-      '<label for="c_tal_ha">Tamanho em hectares</label><input id="c_tal_ha" type="text" name="hectares" placeholder="Ex.: 2,8" required>',
+      '<div class="cc-field">'
+      '<label class="cds--label" for="c_tal_ha">Tamanho em hectares</label>'
+      '<input id="c_tal_ha" class="cc-input" type="text" name="hectares" placeholder="Ex.: 2,8" required>'
+      '</div>',
     );
     buffer.writeln(
-      '<button type="submit" class="btn">Cadastrar Talhão</button></form>',
+      '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Talhão</button></form>',
     );
   }
-  buffer.writeln('</div>');
+  buffer.writeln('</section>');
 
-  // Novo Insumo
+  // 3. Novo Produto (Insumo)
   buffer.writeln('''
-  <div class="cartao">
-    <h3>3. Novo Produto (Insumo)</h3>
+  <section class="cc-tile">
+    <h2 class="cc-section-title">3. Novo Produto (Insumo)</h2>
     <form method="post" action="/acao/cadastro-insumo">
-      <label for="c_ins_nome">Nome</label>
-      <input id="c_ins_nome" type="text" name="nome" placeholder="Ex.: Orkestra SC" required>
-      <label for="c_ins_tipo">Tipo</label>
-      <input id="c_ins_tipo" type="text" name="tipo" placeholder="Ex.: Fungicida" required>
-      <label for="c_ins_marca">Marca (opcional)</label>
-      <input id="c_ins_marca" type="text" name="marca" placeholder="Ex.: BASF">
-      <button type="submit" class="btn">Cadastrar Produto</button>
+      <div class="cc-field">
+        <label class="cds--label" for="c_ins_nome">Nome</label>
+        <input id="c_ins_nome" class="cc-input" type="text" name="nome" placeholder="Ex.: Orkestra SC" required>
+      </div>
+      <div class="cc-field">
+        <label class="cds--label" for="c_ins_tipo">Tipo</label>
+        <input id="c_ins_tipo" class="cc-input" type="text" name="tipo" placeholder="Ex.: Fungicida" required>
+      </div>
+      <div class="cc-field">
+        <label class="cds--label" for="c_ins_marca">Marca (opcional)</label>
+        <input id="c_ins_marca" class="cc-input" type="text" name="marca" placeholder="Ex.: BASF">
+      </div>
+      <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Produto</button>
     </form>
-  </div>
+  </section>
 ''');
 
-  // Novo Aplicador
+  // 4. Novo Equipamento
   buffer.writeln('''
-  <div class="cartao">
-    <h3>4. Novo Equipamento</h3>
+  <section class="cc-tile">
+    <h2 class="cc-section-title">4. Novo Equipamento</h2>
     <form method="post" action="/acao/cadastro-aplicador">
-      <label for="c_ap_tipo">Tipo</label>
-      <select id="c_ap_tipo" name="tipo">
-        <option value="trator">Trator</option>
-        <option value="drone">Drone</option>
-        <option value="bomba costal">Bomba costal</option>
-      </select>
-      <label for="c_ap_mod">Modelo / Identificação (opcional)</label>
-      <input id="c_ap_mod" type="text" name="modelo" placeholder="Ex.: DJI T40">
-      <label for="c_ap_l">Capacidade em litros por viagem (opcional)</label>
-      <input id="c_ap_l" type="text" name="litros" placeholder="Ex.: 70">
-      <label for="c_ap_kg">Capacidade em kg por viagem (opcional)</label>
-      <input id="c_ap_kg" type="text" name="kg" placeholder="Ex.: 70">
-      <button type="submit" class="btn">Cadastrar Equipamento</button>
+      <div class="cc-field">
+        <label class="cds--label" for="c_ap_tipo">Tipo</label>
+        <select id="c_ap_tipo" class="cc-select" name="tipo">
+          <option value="trator">Trator</option>
+          <option value="drone">Drone</option>
+          <option value="bomba costal">Bomba costal</option>
+        </select>
+      </div>
+      <div class="cc-field">
+        <label class="cds--label" for="c_ap_mod">Modelo / Identificação (opcional)</label>
+        <input id="c_ap_mod" class="cc-input" type="text" name="modelo" placeholder="Ex.: DJI T40">
+      </div>
+      <div class="cc-field">
+        <label class="cds--label" for="c_ap_l">Capacidade em litros por viagem (opcional)</label>
+        <input id="c_ap_l" class="cc-input" type="text" name="litros" placeholder="Ex.: 70">
+      </div>
+      <div class="cc-field">
+        <label class="cds--label" for="c_ap_kg">Capacidade em kg por viagem (opcional)</label>
+        <input id="c_ap_kg" class="cc-input" type="text" name="kg" placeholder="Ex.: 70">
+      </div>
+      <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Equipamento</button>
     </form>
-  </div>
+  </section>
 ''');
 
-  // Nova Operação
+  // 5. Novo Trabalho (Operação)
   buffer.writeln('''
-  <div class="cartao">
-    <h3>5. Novo Trabalho (Operação)</h3>
+  <section class="cc-tile">
+    <h2 class="cc-section-title">5. Novo Trabalho (Operação)</h2>
     <form method="post" action="/acao/cadastro-operacao">
-      <label for="c_op_desc">Descrição</label>
-      <input id="c_op_desc" type="text" name="descricao" placeholder="Ex.: Pulverização" required>
-      <button type="submit" class="btn">Cadastrar Operação</button>
+      <div class="cc-field">
+        <label class="cds--label" for="c_op_desc">Descrição</label>
+        <input id="c_op_desc" class="cc-input" type="text" name="descricao" placeholder="Ex.: Pulverização" required>
+      </div>
+      <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Operação</button>
     </form>
-  </div>
+  </section>
 ''');
 
+  buffer.writeln('</div>');
   buffer.writeln('</div>');
 }
