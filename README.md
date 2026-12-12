@@ -393,6 +393,34 @@ O CI do GitHub (`.github/workflows/ci.yml`) roda `dart pub get`, `dart format
 
 A demonstração e o menu em memória **não precisam de banco nem de variáveis de ambiente**.
 
+### No Arch Linux (passo a passo)
+
+```bash
+sudo pacman -S dart git            # Dart 3.13 ou mais novo
+git clone https://github.com/PI67feob/PI_2026_02.git && cd PI_2026_02
+git switch nao-mexer               # versão de trabalho (a main é a dos professores)
+dart pub get
+
+dart run bin/caderno.dart          # menu no terminal
+dart run bin/painel.dart           # painel web: http://127.0.0.1:8080/
+dart run bin/campo.dart --exemplo  # celular: http://127.0.0.1:8090/ e aprovações em /aprovacoes
+
+# o mesmo que o CI confere:
+dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && dart test
+```
+
+Com o banco da AWS, acrescente `--mysql` (veja "Rodando no MySQL"). O registro pelo celular
+está explicado em [`docs/campo/LEIA-ME.md`](docs/campo/LEIA-ME.md).
+
+Teste no navegador simulando um usuário perdido (opcional, precisa de Node):
+
+```bash
+sudo pacman -S nodejs npm
+npm install playwright && npx playwright install chromium
+dart run bin/campo.dart --exemplo &          # servidor recém-aberto
+node test/navegador/usuario_perdido.mjs      # 52 cenários
+```
+
 ### Usando o menu
 
 `dart run bin/caderno.dart` abre o menu. Digite o número da opção e Enter. Em qualquer

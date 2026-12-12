@@ -30,6 +30,11 @@ primeira vez; isso fica resolvido quando o servidor estiver na AWS com HTTPS.
 ## Usar com o MySQL
 
 1. Crie as tabelas (uma vez): `dart run tool/aplicar_sql.dart banco/lancamentos_campo.sql`.
+   Se você já tinha rodado a versão antiga desse arquivo (antes de 12/12/2026),
+   tire um snapshot do RDS e rode só
+   `dart run tool/aplicar_sql.dart banco/lancamentos_campo_atualizar.sql`
+   (acrescenta "Outros", área, quem aplicou e vários equipamentos sem apagar
+   nada). `dart run bin/testar_conexao.dart` diz se falta alguma das duas.
 2. No `.env`, preencha `CAMPO_CHAVE_SESSAO` (gere com `openssl rand -base64 32`).
 3. Cadastre o administrador e os trabalhadores:
    `dart run bin/campo.dart --mysql --novo-usuario` (repita para cada pessoa).
@@ -51,20 +56,54 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 | Servidor e API JSON | `lib/campo/servidor_campo.dart`, `bin/campo.dart` |
 | Telas (HTML, CSS e JavaScript) | `lib/campo/web/` |
 
-- O trabalhador escolhe primeiro a **Área** da fazenda e marca um ou mais
-  **Talhões** contidos nela (mantendo a seleção se combinar talhões de áreas
-  diferentes). Na aprovação, o administrador confere os talhões agrupados por
-  área.
-- Uma operação pode usar **mais de um equipamento (aplicador)** ao mesmo
-  tempo (por exemplo, drone + bomba costal para bordadura). O módulo do celular
-  grava todos em `lancamento_campo_aplicador` (`aplicadorIds`). Como a tabela
-  principal `aplicacao` do banco ainda possui apenas uma coluna
-  `id_aplicador`, a aprovação grava uma **única** aplicação (evitando baixar o
-  estoque mais de uma vez), usa o primeiro equipamento como principal e anota
-  todos os equipamentos utilizados na `observacao`.
-- Na tela `/aprovacoes`, a aba **Cadastros do trabalhador** permite que o
-  administrador cadastre Áreas, Talhões (vinculados a uma área), Equipamentos,
-  Trabalhos, Produtos e Trabalhadores (com PIN) diretamente pela web.
+### Regras da fazenda
+
+1. **A Área contém os Talhões.** No celular, o trabalhador escolhe a área e só
+   os talhões dela aparecem. Trocar de área desmarca os talhões da anterior, e
+   o servidor recusa talhão que não é da área escolhida. Um lançamento é de
+   uma área só; para duas áreas, são dois lançamentos.
+2. **Uma aplicação pode ter mais de um aplicador.** O celular aceita vários
+   **equipamentos** (no domínio do projeto, "aplicador" é o equipamento:
+   trator, drone, bomba costal) e várias **pessoas** em "Quem aplicou" (quem
+   enviou sempre conta). Ficam em `lancamento_campo_aplicador` e
+   `lancamento_campo_trabalhador`. A tabela `aplicacao` ainda tem uma coluna
+   `id_aplicador` só: a aprovação cria **uma** aplicação (o estoque baixa uma
+   vez), usa o primeiro equipamento como principal e escreve os outros
+   equipamentos e as pessoas na `observacao`.
+3. **Toda lista tem "Outro".** Área, talhão, trabalho, equipamento, pessoa e
+   produto têm a opção "Outro (não está na lista)" com um campo de texto. O
+   lançamento chega com etiqueta "fora do cadastro" e caixas amarelas na tela
+   de aprovação. Para cada uma, o administrador **cadastra na hora** ("Cadastrar
+   e usar", já marca o item novo) ou marca o item certo e confirma "Já escolhi
+   o certo". O servidor não aprova enquanto sobrar algum "Outro" sem resolver.
+   O nome de pessoa sem cadastro não precisa ser resolvido: vai para a
+   observação.
+
+### Pensado para quem se perde
+
+- Antes de enviar, a tela **Confira antes de enviar** mostra tudo por extenso
+  e avisa o que parece errado (mais de 50 L ou kg por hectare, data de mais de
+  um mês, o que vai como "Outro"). Nada sai antes de "Está certo, enviar".
+- O que está sendo anotado fica guardado no celular (rascunho): fechar a
+  página, a bateria acabar ou apertar Voltar não perde nada. O botão Voltar do
+  celular volta de tela em vez de sair do site.
+- Campo faltando ou errado: a mensagem diz o que fazer e o bloco fica marcado
+  em vermelho. Números aceitam vírgula ou ponto (`1,5`, `1.000,5`).
+- Toque duplo em enviar, aprovar ou recusar não manda duas vezes.
+- Lançamento que o servidor não aceitou (lista velha no celular, por exemplo)
+  fica em "Meus" com **Abrir para corrigir** (volta para o formulário) e
+  **Descartar** (pede um segundo toque).
+- Duas pessoas no mesmo celular: cada uma só envia o que ela anotou.
+- Valor fora do comum na aprovação (calda alta, dose dez vezes maior,
+  aplicação igual no mesmo dia) não é proibido: a tela mostra o aviso e o
+  botão vira **Aprovar mesmo assim**.
+- Na tela `/aprovacoes`, a aba **Cadastros do trabalhador** cadastra áreas,
+  talhões (dentro de uma área), equipamentos, trabalhos, produtos e
+  trabalhadores (PIN de 6 números), e troca o PIN de quem esqueceu ou ficou
+  travado.
+
+### Contas da aprovação
+
 - O trabalhador informa a **quantidade total gasta** de cada produto (L, mL,
   kg ou g). Na aprovação, o sistema divide pela área dos talhões e chega na
   dose por hectare que o Caderno usa.
@@ -72,15 +111,26 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
   tanques usou e todos os equipamentos selecionados têm a mesma capacidade em
   litros cadastrada, a tela já sugere.
 - A dose pedida pelo agrônomo é opcional; sem ela, fica igual à aplicada.
-- O administrador pode corrigir talhões, equipamentos, produtos e quantidades
-  antes de aprovar. A correção vale para a aplicação criada; o que o
-  trabalhador mandou fica guardado como veio.
-- Produto que não estava na lista chega como "Outro"; é preciso cadastrar (pela
-  própria aba de cadastros em `/aprovacoes`) e escolher o produto antes de
-  aprovar.
+- O administrador pode corrigir talhões, trabalho, equipamentos, produtos e
+  quantidades antes de aprovar. A correção vale para a aplicação criada; o que
+  o trabalhador mandou fica guardado como veio.
 - Aprovar ou recusar primeiro "reserva" o lançamento com
   `UPDATE ... WHERE situacao = 'pendente'`: duplo clique ou duas abas não criam
   duas aplicações. Se o registro da aplicação falhar, ele volta a pendente.
+
+## Testes
+
+- `dart test test/campo` testa as regras pela API (incluindo
+  `regras_campo_test.dart`: área/talhão, vários aplicadores, "Outros", "Aprovar
+  mesmo assim", troca de PIN, dados com formato errado) e os abusos.
+- `dart test -t mysql test/campo` grava e aprova num MySQL de verdade (só
+  num banco de teste, com `CADERNO_TESTE_PODE_APAGAR=sim`).
+- `test/navegador/usuario_perdido.mjs`: 52 cenários num navegador de verdade
+  simulando um trabalhador perdido (campos em branco, ordem errada, Voltar,
+  área e talhão trocados, "Outro" em tudo, toque duplo, sinal caindo no meio
+  do envio, servidor fora do ar, lista velha, sessão vencida, duas pessoas no
+  mesmo celular) e o administrador (resolver "Outros", aprovar mesmo assim,
+  duplo clique, recusar). Como rodar está no começo do arquivo.
 
 ## Sem sinal
 
@@ -96,7 +146,7 @@ celular depois da primeira abertura com sinal.
 - PIN de 6 números. 5 erros seguidos bloqueiam o usuário; cada bloqueio
   seguido dura o dobro (15 min, 30 min, 1 h, 2 h). No 3º bloqueio, a tela de
   aprovações avisa o administrador; no 5º, o usuário fica travado até o
-  administrador trocar o PIN (`--usuarios`). 20 erros do mesmo endereço
+  administrador trocar o PIN (aba Cadastros ou `--usuarios`). 20 erros do mesmo endereço
   bloqueiam o endereço.
 - Trocar o PIN ou desativar o usuário derruba todas as sessões dele.
 - Datas impossíveis (30/02) ou antes de 2000 são recusadas, e números e
