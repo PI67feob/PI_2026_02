@@ -1,0 +1,591 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:caderno_fazenda/campo/aprovacao_service.dart';
+import 'package:caderno_fazenda/campo/autenticacao.dart';
+import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
+import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/models/aplicador.dart';
+import 'package:caderno_fazenda/repositories/repositorios.dart';
+
+/// Nome do cookie que guarda a sessão.
+const cookieSessao = 'campo_sessao';
+
+/// Tamanho máximo do corpo de um pedido (64 KB): um lançamento tem bem
+/// menos que isso.
+const tamanhoMaximoPedido = 64 * 1024;
+
+/// Um pedido HTTP já lido, sem depender de `dart:io` (assim os testes
+/// chamam [ServidorCampo.responder] sem abrir porta).
+class PedidoCampo {
+  final String metodo;
+  final String caminho;
+  final Map<String, String> parametros;
+  final String corpo;
+  final String? sessao;
+
+  /// Endereço de quem pediu (IP), para limitar tentativas de PIN.
+  final String origem;
+
+  /// `Content-Type` do pedido.
+  final String? tipoConteudo;
+
+  const PedidoCampo(
+    this.metodo,
+    this.caminho, {
+    this.parametros = const {},
+    this.corpo = '',
+    this.sessao,
+    this.origem = '',
+    this.tipoConteudo = 'application/json',
+  });
+}
+
+/// A resposta do servidor antes de virar HTTP.
+class RespostaCampo {
+  final int status;
+
+  /// Corpo em JSON (para `/api/...`).
+  final Object? json;
+
+  /// Corpo de texto (páginas, CSS, JavaScript).
+  final String? texto;
+  final ContentType? tipo;
+
+  /// Valor novo do cookie de sessão: texto = entrar; vazio = sair.
+  final String? novaSessao;
+
+  const RespostaCampo(
+    this.status, {
+    this.json,
+    this.texto,
+    this.tipo,
+    this.novaSessao,
+  });
+
+  /// Resposta JSON com status 200.
+  const RespostaCampo.ok(Object? dados) : this(200, json: dados);
+
+  /// Resposta de erro com mensagem para a tela.
+  RespostaCampo.erro(int status, String mensagem)
+    : this(status, json: {'erro': mensagem});
+}
+
+/// Servidor do registro pelo celular: a tela do trabalhador (`/`), a tela
+/// de aprovações (`/aprovacoes`) e a API em JSON (`/api/...`).
+///
+/// É separado do painel da fazenda de propósito: é este servidor que vai
+/// para a internet (atrás do Caddy, com HTTPS), e ele só sabe receber
+/// lançamentos e mostrar a fila. O painel completo continua só no
+/// computador do administrador.
+class ServidorCampo {
+  final Repositorios _repos;
+  final CampoRepository campo;
+  final Autenticacao autenticacao;
+  final AprovacaoService aprovacao;
+
+  /// `true` quando o servidor está atrás do HTTPS (Caddy): o cookie ganha a
+  /// marca `Secure` e só viaja criptografado.
+  final bool cookieSeguro;
+
+  HttpServer? _servidor;
+
+  ServidorCampo(
+    this._repos,
+    this.campo,
+    this.autenticacao,
+    this.aprovacao, {
+    this.cookieSeguro = false,
+  });
+
+  /// Porta em que o servidor está ouvindo, depois de [iniciar].
+  int? get porta => _servidor?.port;
+
+  /// Sobe o servidor. Por padrão só aceita conexões do próprio computador;
+  /// passe `0.0.0.0` em [endereco] para testar pelo celular no mesmo Wi-Fi.
+  Future<void> iniciar({
+    int porta = 8090,
+    String endereco = '127.0.0.1',
+  }) async {
+    _servidor = await HttpServer.bind(endereco, porta);
+    unawaited(_servidor!.forEach(_atender));
+  }
+
+  /// Encerra o servidor.
+  Future<void> fechar() async {
+    await _servidor?.close(force: true);
+    _servidor = null;
+  }
+
+  Future<void> _atender(HttpRequest req) async {
+    final resposta = req.response;
+    _cabecalhosDeSeguranca(resposta.headers);
+    try {
+      if (!_mesmaOrigem(req)) {
+        await _escrever(
+          resposta,
+          RespostaCampo.erro(403, 'Pedido de outro site recusado.'),
+        );
+        return;
+      }
+      final corpo = await _lerCorpo(req);
+      if (corpo == null) {
+        await _escrever(
+          resposta,
+          RespostaCampo.erro(413, 'Pedido grande demais.'),
+        );
+        return;
+      }
+      final pedido = PedidoCampo(
+        req.method,
+        req.uri.path,
+        parametros: req.uri.queryParameters,
+        corpo: corpo,
+        sessao: _lerCookie(req),
+        origem: _origem(req),
+        tipoConteudo: req.headers.contentType?.mimeType,
+      );
+      await _escrever(resposta, await responder(pedido));
+    } catch (erro) {
+      stderr.writeln('Erro no servidor do celular: $erro');
+      await _escrever(resposta, RespostaCampo.erro(500, 'Algo deu errado.'));
+    }
+  }
+
+  /// Responde a um pedido. Separado do HTTP para dar para testar.
+  Future<RespostaCampo> responder(PedidoCampo p) async {
+    if (p.metodo == 'GET') {
+      final arquivo = arquivoWeb(p.caminho);
+      if (arquivo != null) {
+        return RespostaCampo(200, texto: arquivo.conteudo, tipo: arquivo.tipo);
+      }
+    }
+    if (!p.caminho.startsWith('/api/')) {
+      return RespostaCampo.erro(404, 'Página não encontrada.');
+    }
+    if (p.metodo == 'POST' && p.tipoConteudo != 'application/json') {
+      return RespostaCampo.erro(415, 'Envie os dados em JSON.');
+    }
+    try {
+      return await _api(p);
+    } on AcessoNegadoException catch (e) {
+      return RespostaCampo.erro(401, e.mensagem);
+    } on AgroGestorException catch (e) {
+      return RespostaCampo.erro(400, e.mensagem);
+    } on FormatException catch (e) {
+      return RespostaCampo.erro(400, 'Dados com formato errado: ${e.message}');
+    } on TypeError {
+      return RespostaCampo.erro(400, 'Dados com formato errado.');
+    }
+  }
+
+  Future<RespostaCampo> _api(PedidoCampo p) async {
+    final rota = (p.metodo, p.caminho);
+    switch (rota) {
+      case ('GET', '/api/pessoas'):
+        return RespostaCampo.ok([
+          for (final u in await campo.listarUsuarios())
+            if (u.ativo) {'id': u.id, 'nome': u.nome, 'papel': u.papel.codigo},
+        ]);
+      case ('POST', '/api/entrar'):
+        final dados = _objeto(p.corpo);
+        final sessao = await autenticacao.entrar(
+          _inteiro(dados['usuarioId'], 'usuário'),
+          (dados['segredo'] ?? '').toString(),
+          origem: p.origem,
+        );
+        final usuario = (await autenticacao.usuarioDaSessao(sessao))!;
+        return RespostaCampo(200, json: _usuario(usuario), novaSessao: sessao);
+      case ('POST', '/api/sair'):
+        return const RespostaCampo(200, json: {'ok': true}, novaSessao: '');
+    }
+
+    final usuario = await autenticacao.usuarioDaSessao(p.sessao);
+    if (usuario == null) {
+      return RespostaCampo.erro(401, 'Entre de novo com seu nome e PIN.');
+    }
+
+    switch (rota) {
+      case ('GET', '/api/eu'):
+        return RespostaCampo.ok(_usuario(usuario));
+      case ('GET', '/api/cadastro'):
+        return RespostaCampo.ok(await _cadastro());
+      case ('POST', '/api/lancamentos'):
+        final l = await aprovacao.receber(
+          _lancamento(_objeto(p.corpo), usuario),
+        );
+        return RespostaCampo.ok({
+          'id': l.id,
+          'codigo': l.codigo,
+          'situacao': l.situacao.codigo,
+        });
+      case ('GET', '/api/lancamentos/meus'):
+        final lista = await campo.listarLancamentos(
+          usuarioId: usuario.id,
+          limite: 50,
+        );
+        return RespostaCampo.ok([for (final l in lista) _resumo(l)]);
+    }
+
+    if (!p.caminho.startsWith('/api/admin/')) {
+      return RespostaCampo.erro(404, 'Endereço da API não existe.');
+    }
+    if (!usuario.administrador) {
+      return RespostaCampo.erro(403, 'Só o administrador pode fazer isso.');
+    }
+    return _apiAdmin(p, usuario);
+  }
+
+  Future<RespostaCampo> _apiAdmin(PedidoCampo p, UsuarioCampo admin) async {
+    if (p.metodo == 'GET' && p.caminho == '/api/admin/lancamentos') {
+      final codigo = p.parametros['situacao'] ?? 'pendente';
+      final situacao = codigo == 'todos'
+          ? null
+          : SituacaoLancamento.deCodigo(codigo);
+      final lista = await campo.listarLancamentos(situacao: situacao);
+      final nomes = {
+        for (final u in await campo.listarUsuarios()) u.id: u.nome,
+      };
+      return RespostaCampo.ok([
+        for (final l in lista) await _detalhe(l, nomes[l.usuarioId]),
+      ]);
+    }
+    final acao = RegExp(
+      r'^/api/admin/lancamentos/(\d+)/(aprovar|recusar|conferir)$',
+    ).firstMatch(p.caminho);
+    if (p.metodo != 'POST' || acao == null) {
+      return RespostaCampo.erro(404, 'Endereço da API não existe.');
+    }
+    final id = int.parse(acao.group(1)!);
+    final dados = _objeto(p.corpo);
+    switch (acao.group(2)) {
+      case 'recusar':
+        final l = await aprovacao.recusar(
+          id,
+          admin,
+          (dados['motivo'] ?? '').toString(),
+        );
+        return RespostaCampo.ok(_resumo(l));
+      case 'conferir':
+        final l = await campo.buscarLancamento(id);
+        if (l == null) {
+          return RespostaCampo.erro(404, 'Lançamento $id não existe.');
+        }
+        final s = await aprovacao.sugerir(l, correcao: _correcao(dados));
+        return RespostaCampo.ok(_sugestao(s));
+      default:
+        final previstas = <int, double>{};
+        final mapa = dados['dosesPrevistas'];
+        if (mapa is Map) {
+          mapa.forEach((chave, valor) {
+            final n = _numeroOuNulo(valor, 'dose prevista');
+            if (n != null) {
+              previstas[int.parse(chave.toString())] = n;
+            }
+          });
+        }
+        final r = await aprovacao.aprovar(
+          id,
+          admin,
+          taxaLitrosPorHa: _numero(dados['taxa'], 'calda por hectare'),
+          dosesPrevistas: previstas,
+          correcao: _correcao(dados),
+        );
+        return RespostaCampo.ok({
+          'id': id,
+          'situacao': 'aprovado',
+          'aplicacaoId': r.aplicacao.id,
+        });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Leitura dos dados enviados
+  // ------------------------------------------------------------------
+
+  LancamentoCampo _lancamento(Map<String, dynamic> d, UsuarioCampo autor) {
+    final data = DateTime.parse((d['data'] ?? '').toString());
+    final hoje = DateTime.now();
+    if (data.isAfter(DateTime(hoje.year, hoje.month, hoje.day + 1))) {
+      throw const FormatException('a data não pode ser no futuro');
+    }
+    return LancamentoCampo(
+      codigo: (d['codigo'] ?? '').toString(),
+      usuarioId: autor.id!,
+      data: data,
+      operacaoId: _inteiro(d['operacaoId'], 'operação'),
+      aplicadorId: _inteiro(d['aplicadorId'], 'equipamento'),
+      talhaoIds: _inteiros(d['talhaoIds'], 'talhões'),
+      itens: _itens(d['itens']),
+      tanques: _numeroOuNulo(d['tanques'], 'tanques'),
+      horasAteChuva: _numeroOuNulo(d['horasAteChuva'], 'horas até a chuva'),
+      observacao: d['observacao']?.toString(),
+      enviadoEm: DateTime.now(),
+    );
+  }
+
+  CorrecaoLancamento _correcao(Map<String, dynamic> dados) {
+    final c = dados['correcao'];
+    if (c is! Map<String, dynamic>) {
+      return const CorrecaoLancamento();
+    }
+    return CorrecaoLancamento(
+      data: c['data'] == null ? null : DateTime.parse(c['data'].toString()),
+      operacaoId: c['operacaoId'] == null
+          ? null
+          : _inteiro(c['operacaoId'], 'operação'),
+      aplicadorId: c['aplicadorId'] == null
+          ? null
+          : _inteiro(c['aplicadorId'], 'equipamento'),
+      talhaoIds: c['talhaoIds'] == null
+          ? null
+          : _inteiros(c['talhaoIds'], 'talhões'),
+      itens: c['itens'] == null ? null : _itens(c['itens']),
+    );
+  }
+
+  List<ItemLancamento> _itens(Object? lista) {
+    if (lista is! List || lista.length > 20) {
+      throw const FormatException('lista de produtos inválida');
+    }
+    return [
+      for (final i in lista.cast<Map<String, dynamic>>())
+        ItemLancamento(
+          insumoId: i['insumoId'] == null
+              ? null
+              : _inteiro(i['insumoId'], 'produto'),
+          produtoOutro: i['produtoOutro']?.toString(),
+          quantidade: _numero(i['quantidade'], 'quantidade'),
+          unidade: (i['unidade'] ?? '').toString(),
+        ),
+    ];
+  }
+
+  static Map<String, dynamic> _objeto(String corpo) {
+    final dados = jsonDecode(corpo.isEmpty ? '{}' : corpo);
+    if (dados is! Map<String, dynamic>) {
+      throw const FormatException('esperava um objeto JSON');
+    }
+    return dados;
+  }
+
+  static int _inteiro(Object? v, String campo) {
+    final n = v is int ? v : int.tryParse('${v ?? ''}');
+    if (n == null || n <= 0) {
+      throw FormatException('$campo inválido');
+    }
+    return n;
+  }
+
+  static List<int> _inteiros(Object? v, String campo) {
+    if (v is! List || v.length > 50) {
+      throw FormatException('$campo inválidos');
+    }
+    return [for (final x in v) _inteiro(x, campo)];
+  }
+
+  static double _numero(Object? v, String campo) {
+    final n = _numeroOuNulo(v, campo);
+    if (n == null) {
+      throw FormatException('informe $campo');
+    }
+    return n;
+  }
+
+  static double? _numeroOuNulo(Object? v, String campo) {
+    if (v == null || (v is String && v.trim().isEmpty)) {
+      return null;
+    }
+    final n = v is num
+        ? v.toDouble()
+        : double.tryParse(v.toString().replaceAll(',', '.'));
+    if (n == null || !n.isFinite) {
+      throw FormatException('$campo inválido');
+    }
+    return n;
+  }
+
+  // ------------------------------------------------------------------
+  // Montagem das respostas
+  // ------------------------------------------------------------------
+
+  static Map<String, Object?> _usuario(UsuarioCampo u) => {
+    'id': u.id,
+    'nome': u.nome,
+    'papel': u.papel.codigo,
+  };
+
+  Future<Map<String, Object?>> _cadastro() async {
+    return {
+      'talhoes': [
+        for (final t in await _repos.talhoes.listarTodos())
+          {
+            'id': t.id,
+            'nome': t.nome,
+            'hectares': t.hectares,
+            'area': t.area.nome,
+          },
+      ],
+      'operacoes': [
+        for (final o in await _repos.operacoes.listarTodos())
+          {'id': o.id, 'nome': o.descricao},
+      ],
+      'aplicadores': [
+        for (final a in await _repos.aplicadores.listarTodos())
+          {'id': a.id, 'nome': nomeDoAplicador(a)},
+      ],
+      'insumos': [
+        for (final i in await _repos.insumos.listarTodos())
+          {'id': i.id, 'nome': i.nome, 'tipo': i.tipo},
+      ],
+      'unidades': unidadesDeQuantidade,
+    };
+  }
+
+  static Map<String, Object?> _resumo(LancamentoCampo l) => {
+    'id': l.id,
+    'codigo': l.codigo,
+    'data': _dataIso(l.data),
+    'situacao': l.situacao.codigo,
+    'motivoRecusa': l.motivoRecusa,
+    'talhaoIds': l.talhaoIds,
+    'itens': [for (final i in l.itens) _item(i)],
+    'enviadoEm': l.enviadoEm.toIso8601String(),
+  };
+
+  Future<Map<String, Object?>> _detalhe(
+    LancamentoCampo l,
+    String? autor,
+  ) async {
+    return {
+      ..._resumo(l),
+      'autor': autor,
+      'operacaoId': l.operacaoId,
+      'aplicadorId': l.aplicadorId,
+      'tanques': l.tanques,
+      'horasAteChuva': l.horasAteChuva,
+      'observacao': l.observacao,
+      'aplicacaoId': l.aplicacaoId,
+      'sugestao': _sugestao(await aprovacao.sugerir(l)),
+    };
+  }
+
+  static Map<String, Object?> _item(ItemLancamento i) => {
+    'insumoId': i.insumoId,
+    'produtoOutro': i.produtoOutro,
+    'quantidade': i.quantidade,
+    'unidade': i.unidade,
+  };
+
+  static Map<String, Object?> _sugestao(SugestaoAprovacao s) => {
+    'areaTotalHa': s.areaTotalHa,
+    'taxaSugerida': s.taxaSugeridaLPorHa,
+    'doses': [
+      for (final d in s.doses)
+        {
+          'insumoId': d.item.insumoId,
+          'produtoOutro': d.item.produtoOutro,
+          'dosePorHa': d.dosePorHa,
+          'unidade': d.unidade,
+        },
+    ],
+  };
+
+  static String _dataIso(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  // ------------------------------------------------------------------
+  // HTTP
+  // ------------------------------------------------------------------
+
+  void _cabecalhosDeSeguranca(HttpHeaders h) {
+    h
+      ..set(
+        'Content-Security-Policy',
+        "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+            "base-uri 'none'; frame-ancestors 'none'",
+      )
+      ..set('X-Content-Type-Options', 'nosniff')
+      ..set('Referrer-Policy', 'no-referrer')
+      ..set('X-Frame-Options', 'DENY')
+      ..set('Cache-Control', 'no-store');
+  }
+
+  /// Recusa pedido feito por página de outro site (proteção contra CSRF,
+  /// junto com o cookie SameSite=Strict e a exigência de JSON).
+  bool _mesmaOrigem(HttpRequest req) {
+    final origem = req.headers.value('origin');
+    if (origem == null || req.method == 'GET') {
+      return true;
+    }
+    final host = req.headers.value(HttpHeaders.hostHeader);
+    final uri = Uri.tryParse(origem);
+    return uri != null && host != null && uri.authority == host;
+  }
+
+  static Future<String?> _lerCorpo(HttpRequest req) async {
+    if (req.method != 'POST') {
+      return '';
+    }
+    final bytes = <int>[];
+    await for (final pedaco in req) {
+      bytes.addAll(pedaco);
+      if (bytes.length > tamanhoMaximoPedido) {
+        return null;
+      }
+    }
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+
+  static String? _lerCookie(HttpRequest req) {
+    for (final c in req.cookies) {
+      if (c.name == cookieSessao) {
+        return c.value;
+      }
+    }
+    return null;
+  }
+
+  /// IP de quem pediu. Atrás do Caddy, vem no cabeçalho X-Forwarded-For.
+  static String _origem(HttpRequest req) {
+    final repassado = req.headers.value('x-forwarded-for');
+    if (repassado != null && repassado.isNotEmpty) {
+      return repassado.split(',').first.trim();
+    }
+    return req.connectionInfo?.remoteAddress.address ?? '';
+  }
+
+  Future<void> _escrever(HttpResponse resposta, RespostaCampo r) async {
+    resposta.statusCode = r.status;
+    final sessao = r.novaSessao;
+    if (sessao != null) {
+      final apagar = sessao.isEmpty;
+      resposta.headers.add(
+        HttpHeaders.setCookieHeader,
+        '$cookieSessao=$sessao; Path=/; HttpOnly; SameSite=Strict; '
+        'Max-Age=${apagar ? 0 : Autenticacao.duracaoDaSessao.inSeconds}'
+        '${cookieSeguro ? '; Secure' : ''}',
+      );
+    }
+    if (r.texto != null) {
+      resposta.headers.contentType = r.tipo ?? ContentType.html;
+      resposta.write(r.texto);
+    } else {
+      resposta.headers.contentType = ContentType.json;
+      resposta.write(jsonEncode(r.json));
+    }
+    await resposta.close();
+  }
+}
+
+/// Nome curto do equipamento para as listas (ex.: "drone DJI T40").
+String nomeDoAplicador(Aplicador a) {
+  final modelo = a.modelo;
+  return modelo == null ? a.tipo : '${a.tipo} $modelo';
+}

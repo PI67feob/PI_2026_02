@@ -1,0 +1,90 @@
+# Registro de aplicações pelo celular
+
+O trabalhador anota a aplicação no celular logo depois do serviço, no lugar do
+papelzinho. O lançamento fica **pendente** até o administrador aprovar. Só a
+aprovação grava em `aplicacao`, `aplicacao_talhao` e `aplicacao_insumo`, que
+são as tabelas lidas pelo estoque, pelo desperdício e pelo BI. Pendente e
+recusado não contam em nada.
+
+## Testar no computador (sem banco)
+
+```bash
+dart run bin/campo.dart --exemplo
+```
+
+- Celular do trabalhador: <http://127.0.0.1:8090/> (entre como
+  "Trabalhador de teste", PIN `1234`).
+- Aprovações: <http://127.0.0.1:8090/aprovacoes> ("Administrador de teste",
+  senha `admin1234`).
+
+Para abrir no celular, no mesmo Wi-Fi do computador:
+
+```bash
+dart run bin/campo.dart --exemplo --endereco=0.0.0.0
+```
+
+e no celular abra `http://IP-DO-COMPUTADOR:8090/` (o IP aparece com
+`ip addr`). Sem HTTPS, o navegador não deixa a página abrir sem sinal na
+primeira vez; isso fica resolvido quando o servidor estiver na AWS com HTTPS.
+
+## Usar com o MySQL
+
+1. Crie as tabelas (uma vez): `dart run tool/aplicar_sql.dart banco/lancamentos_campo.sql`.
+2. No `.env`, preencha `CAMPO_CHAVE_SESSAO` (gere com `openssl rand -base64 32`).
+3. Cadastre o administrador e os trabalhadores:
+   `dart run bin/campo.dart --mysql --novo-usuario` (repita para cada pessoa).
+4. Suba o servidor: `dart run bin/campo.dart --mysql`.
+
+Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
+`dart run bin/campo.dart --mysql --usuarios`. Desativar derruba a sessão na hora.
+
+## Como funciona
+
+| Parte | Arquivo |
+| --- | --- |
+| Tabelas | `banco/lancamentos_campo.sql` |
+| Lançamento e situação (pendente, aprovado, recusado) | `lib/campo/lancamento_campo.dart` |
+| Usuário e papel (trabalhador com PIN, administrador com senha) | `lib/campo/usuario_campo.dart` |
+| Login, bloqueio após 5 erros, sessão assinada | `lib/campo/autenticacao.dart`, `lib/campo/segredo.dart` |
+| Aprovar, corrigir e recusar | `lib/campo/aprovacao_service.dart` |
+| Memória e MySQL | `lib/campo/campo_repository.dart`, `lib/campo/campo_repository_mysql.dart` |
+| Servidor e API JSON | `lib/campo/servidor_campo.dart`, `bin/campo.dart` |
+| Telas (HTML, CSS e JavaScript) | `lib/campo/web/` |
+
+- O trabalhador informa a **quantidade total gasta** de cada produto (L, mL,
+  kg ou g). Na aprovação, o sistema divide pela área dos talhões e chega na
+  dose por hectare que o Caderno usa.
+- O administrador informa a calda por hectare. Se o trabalhador disse quantos
+  tanques usou e o equipamento tem capacidade cadastrada, a tela já sugere.
+- A dose pedida pelo agrônomo é opcional; sem ela, fica igual à aplicada.
+- O administrador pode corrigir talhões, produtos e quantidades antes de
+  aprovar. A correção vale para a aplicação criada; o que o trabalhador mandou
+  fica guardado como veio.
+- Produto que não estava na lista chega como "Outro"; é preciso cadastrar e
+  escolher o produto antes de aprovar.
+
+## Sem sinal
+
+Tudo que o trabalhador anota vai primeiro para uma fila guardada no celular e
+sai sozinho quando a conexão volta (ou no botão "Enviar agora"). Cada
+lançamento leva um código gerado no celular, e o servidor não grava duas vezes
+o mesmo código. As listas de talhão, produto e equipamento ficam guardadas no
+celular depois da primeira abertura com sinal.
+
+## Segurança
+
+- PIN e senha só como hash PBKDF2-SHA256 com sal; nunca em texto.
+- 5 erros seguidos bloqueiam o usuário por 15 minutos; 20 erros do mesmo
+  endereço bloqueiam o endereço.
+- Cookie `HttpOnly` e `SameSite=Strict` (e `Secure` com `--https`); a API só
+  aceita JSON e recusa pedido de outro site.
+- Cabeçalhos de proteção (CSP, `X-Frame-Options`, `nosniff`); texto do usuário
+  sempre entra na página como texto, nunca como HTML.
+- Este servidor é separado do painel da fazenda: só ele vai para a internet.
+
+## Próximas etapas
+
+6. Página que abre sem sinal mesmo na primeira vez (service worker, precisa de
+   HTTPS).
+7. Foto opcional.
+8. Servidor na AWS (EC2 + Caddy + DuckDNS), com o RDS aceitando só essa EC2.

@@ -1,0 +1,252 @@
+import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
+import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:mysql_client_plus/mysql_client_plus.dart';
+
+/// Usuários e lançamentos do celular no MySQL (script
+/// `banco/lancamentos_campo.sql`).
+class CampoRepositoryMysql implements CampoRepository {
+  final ConexaoMysql _banco;
+
+  CampoRepositoryMysql(this._banco);
+
+  @override
+  String get origem => 'MySQL na AWS (tabela lancamento_campo)';
+
+  @override
+  Future<UsuarioCampo> salvarUsuario(UsuarioCampo usuario) {
+    return _banco.usar('salvar usuário do celular', (conexao) async {
+      await gravarLinha(
+        conexao,
+        usuario,
+        tabela: 'usuario_campo',
+        colunaId: 'id_usuario_campo',
+        nomeEntidade: 'usuário',
+        valores: {
+          'nome': usuario.nome,
+          'papel': usuario.papel.codigo,
+          'segredo_hash': usuario.segredoHash,
+          'ativo': usuario.ativo ? 1 : 0,
+          'tentativas_erradas': usuario.tentativasErradas,
+          'bloqueado_ate': _dataHora(usuario.bloqueadoAte),
+        },
+      );
+      return usuario;
+    });
+  }
+
+  @override
+  Future<UsuarioCampo?> buscarUsuario(int id) {
+    return _banco.usar('buscar usuário do celular', (conexao) async {
+      final r = await conexao.execute(
+        'SELECT * FROM usuario_campo WHERE id_usuario_campo = :id',
+        {'id': id},
+      );
+      return r.rows.isEmpty ? null : _paraUsuario(r.rows.first.assoc());
+    });
+  }
+
+  @override
+  Future<List<UsuarioCampo>> listarUsuarios() {
+    return _banco.usar('listar usuários do celular', (conexao) async {
+      final r = await conexao.execute(
+        'SELECT * FROM usuario_campo ORDER BY nome',
+      );
+      return [for (final l in r.rows) _paraUsuario(l.assoc())];
+    });
+  }
+
+  @override
+  Future<LancamentoCampo> inserirLancamento(LancamentoCampo lancamento) {
+    return _banco.usar('gravar lançamento do celular', (conexao) async {
+      final existente = await _idPorCodigo(conexao, lancamento.codigo);
+      if (existente != null) {
+        return (await _carregar(conexao, existente))!;
+      }
+      return conexao.transactional((t) async {
+        final id = await inserirLinha(t, 'lancamento_campo', {
+          'codigo': lancamento.codigo,
+          'id_usuario_campo': lancamento.usuarioId,
+          'data_aplicacao': dataSql(lancamento.data),
+          'id_operacao': lancamento.operacaoId,
+          'id_aplicador': lancamento.aplicadorId,
+          'tanques': lancamento.tanques,
+          'horas_ate_chuva': lancamento.horasAteChuva,
+          'observacao': lancamento.observacao,
+          'enviado_em': _dataHora(lancamento.enviadoEm),
+          'situacao': lancamento.situacao.codigo,
+        });
+        for (final talhao in lancamento.talhaoIds) {
+          await t.execute(
+            'INSERT INTO lancamento_campo_talhao '
+            '(id_lancamento_campo, id_talhao) VALUES (:l, :t)',
+            {'l': id, 't': talhao},
+          );
+        }
+        for (final item in lancamento.itens) {
+          await inserirLinha(t, 'lancamento_campo_item', {
+            'id_lancamento_campo': id,
+            'id_insumo': item.insumoId,
+            'produto_outro': item.produtoOutro,
+            'quantidade': item.quantidade,
+            'unidade': item.unidade,
+          });
+        }
+        lancamento.definirId(id);
+        return lancamento;
+      });
+    });
+  }
+
+  @override
+  Future<LancamentoCampo?> buscarLancamento(int id) {
+    return _banco.usar('buscar lançamento do celular', (conexao) {
+      return _carregar(conexao, id);
+    });
+  }
+
+  @override
+  Future<List<LancamentoCampo>> listarLancamentos({
+    SituacaoLancamento? situacao,
+    int? usuarioId,
+    int limite = 200,
+  }) {
+    return _banco.usar('listar lançamentos do celular', (conexao) async {
+      final filtros = <String>[
+        if (situacao != null) 'situacao = :situacao',
+        if (usuarioId != null) 'id_usuario_campo = :usuario',
+      ];
+      final where = filtros.isEmpty ? '' : 'WHERE ${filtros.join(' AND ')}';
+      final r = await conexao.execute(
+        'SELECT id_lancamento_campo FROM lancamento_campo $where '
+        'ORDER BY id_lancamento_campo DESC LIMIT ${limite.clamp(1, 1000)}',
+        {'situacao': ?situacao?.codigo, 'usuario': ?usuarioId},
+      );
+      final lista = <LancamentoCampo>[];
+      for (final linha in r.rows) {
+        final l = await _carregar(
+          conexao,
+          inteiro(linha.colByName('id_lancamento_campo')),
+        );
+        if (l != null) {
+          lista.add(l);
+        }
+      }
+      return lista;
+    });
+  }
+
+  @override
+  Future<void> salvarDecisao(LancamentoCampo lancamento) {
+    return _banco.usar('gravar decisão do lançamento', (conexao) async {
+      final id = lancamento.id;
+      if (id == null) {
+        throw RegistroNaoEncontradoException('lançamento', 0);
+      }
+      await atualizarLinha(
+        conexao,
+        'lancamento_campo',
+        'id_lancamento_campo',
+        id,
+        {
+          'situacao': lancamento.situacao.codigo,
+          'motivo_recusa': lancamento.motivoRecusa,
+          'decidido_por': lancamento.decididoPor,
+          'decidido_em': _dataHora(lancamento.decididoEm),
+          'id_aplicacao': lancamento.aplicacaoId,
+        },
+        entidade: 'lançamento',
+      );
+    });
+  }
+
+  Future<int?> _idPorCodigo(MySQLConnection conexao, String codigo) async {
+    final r = await conexao.execute(
+      'SELECT id_lancamento_campo FROM lancamento_campo WHERE codigo = :c',
+      {'c': codigo},
+    );
+    return r.rows.isEmpty
+        ? null
+        : inteiro(r.rows.first.colByName('id_lancamento_campo'));
+  }
+
+  Future<LancamentoCampo?> _carregar(MySQLConnection conexao, int id) async {
+    final r = await conexao.execute(
+      'SELECT * FROM lancamento_campo WHERE id_lancamento_campo = :id',
+      {'id': id},
+    );
+    if (r.rows.isEmpty) {
+      return null;
+    }
+    final l = r.rows.first.assoc();
+    final talhoes = await conexao.execute(
+      'SELECT id_talhao FROM lancamento_campo_talhao '
+      'WHERE id_lancamento_campo = :id ORDER BY id_talhao',
+      {'id': id},
+    );
+    final itens = await conexao.execute(
+      'SELECT * FROM lancamento_campo_item WHERE id_lancamento_campo = :id '
+      'ORDER BY id_lancamento_campo_item',
+      {'id': id},
+    );
+    return LancamentoCampo(
+      id: id,
+      codigo: l['codigo'].toString(),
+      usuarioId: inteiro(l['id_usuario_campo']),
+      data: DateTime.parse(l['data_aplicacao'].toString()),
+      operacaoId: inteiro(l['id_operacao']),
+      aplicadorId: inteiro(l['id_aplicador']),
+      talhaoIds: [
+        for (final t in talhoes.rows) inteiro(t.colByName('id_talhao')),
+      ],
+      itens: [for (final linha in itens.rows) _paraItem(linha.assoc())],
+      tanques: decimalOuNulo(l['tanques']),
+      horasAteChuva: decimalOuNulo(l['horas_ate_chuva']),
+      observacao: textoOuNulo(l['observacao']),
+      enviadoEm: DateTime.parse(l['enviado_em'].toString()),
+      situacao: SituacaoLancamento.deCodigo(l['situacao'].toString()),
+      motivoRecusa: textoOuNulo(l['motivo_recusa']),
+      decididoPor: _inteiroOuNulo(l['decidido_por']),
+      decididoEm: _dataHoraOuNulo(l['decidido_em']),
+      aplicacaoId: _inteiroOuNulo(l['id_aplicacao']),
+    );
+  }
+
+  ItemLancamento _paraItem(Map<String, dynamic> linha) {
+    return ItemLancamento(
+      insumoId: _inteiroOuNulo(linha['id_insumo']),
+      produtoOutro: textoOuNulo(linha['produto_outro']),
+      quantidade: decimal(linha['quantidade']),
+      unidade: linha['unidade'].toString(),
+    );
+  }
+
+  UsuarioCampo _paraUsuario(Map<String, dynamic> l) {
+    return UsuarioCampo(
+      id: inteiro(l['id_usuario_campo']),
+      nome: l['nome'].toString(),
+      papel: PapelUsuario.deCodigo(l['papel'].toString()),
+      segredoHash: l['segredo_hash'].toString(),
+      ativo: l['ativo'].toString() == '1',
+      tentativasErradas: inteiro(l['tentativas_erradas']),
+      bloqueadoAte: _dataHoraOuNulo(l['bloqueado_ate']),
+    );
+  }
+
+  static int? _inteiroOuNulo(Object? valor) =>
+      valor == null ? null : inteiro(valor);
+
+  static DateTime? _dataHoraOuNulo(Object? valor) =>
+      valor == null ? null : DateTime.parse(valor.toString());
+
+  static String? _dataHora(DateTime? valor) {
+    if (valor == null) {
+      return null;
+    }
+    final t = valor.toIso8601String();
+    return t.substring(0, 19).replaceFirst('T', ' ');
+  }
+}
