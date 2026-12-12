@@ -63,7 +63,7 @@ void main() {
   test(
     'POST precisa ser JSON (proteção contra formulário de outro site)',
     () async {
-      final sessao = await entrar(a.trabalhador.id!, '1234');
+      final sessao = await entrar(a.trabalhador.id!, '123456');
       final r = await a.servidor.responder(
         PedidoCampo(
           'POST',
@@ -78,7 +78,7 @@ void main() {
   );
 
   test('trabalhador envia e vê o próprio lançamento pendente', () async {
-    final sessao = await entrar(a.trabalhador.id!, '1234');
+    final sessao = await entrar(a.trabalhador.id!, '123456');
     final r = await a.servidor.responder(
       PedidoCampo(
         'POST',
@@ -98,7 +98,7 @@ void main() {
   });
 
   test('dado errado volta 400 com mensagem', () async {
-    final sessao = await entrar(a.trabalhador.id!, '1234');
+    final sessao = await entrar(a.trabalhador.id!, '123456');
     final r = await a.servidor.responder(
       PedidoCampo(
         'POST',
@@ -112,7 +112,7 @@ void main() {
   });
 
   test('trabalhador não acessa a fila do administrador', () async {
-    final sessao = await entrar(a.trabalhador.id!, '1234');
+    final sessao = await entrar(a.trabalhador.id!, '123456');
     final r = await a.servidor.responder(
       PedidoCampo('GET', '/api/admin/lancamentos', sessao: sessao),
     );
@@ -120,7 +120,7 @@ void main() {
   });
 
   test('administrador vê a fila, aprova e recusa', () async {
-    final trab = await entrar(a.trabalhador.id!, '1234');
+    final trab = await entrar(a.trabalhador.id!, '123456');
     for (final codigo in ['codigo-api-0001', 'codigo-api-0002']) {
       await a.servidor.responder(
         PedidoCampo(
@@ -181,7 +181,9 @@ void main() {
 
       final req = await cliente.postUrl(Uri.parse('$base/api/entrar'));
       req.headers.contentType = ContentType.json;
-      req.write(jsonEncode({'usuarioId': a.trabalhador.id, 'segredo': '1234'}));
+      req.write(
+        jsonEncode({'usuarioId': a.trabalhador.id, 'segredo': '123456'}),
+      );
       final res = await req.close();
       await res.drain<void>();
       final cookie = res.headers[HttpHeaders.setCookieHeader]!.single;

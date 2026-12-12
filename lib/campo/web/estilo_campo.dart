@@ -39,6 +39,7 @@ body.campo {
 .aviso { margin: 0.5rem 0 0; padding: 0.5rem; color: var(--cor-texto); }
 .aviso--fila { background: var(--cor-aviso); }
 .aviso--offline { background: #fff; }
+.aviso--alerta { background: #fff1f1; border-left: 6px solid var(--cor-perigo); }
 
 .mensagem { padding: 0.75rem; border-left: 6px solid var(--cor-principal); background: var(--cor-cartao); }
 .mensagem--erro { border-color: var(--cor-perigo); }

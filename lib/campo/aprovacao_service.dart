@@ -97,7 +97,15 @@ class AprovacaoService {
         await _repos.insumos.exigirPorId(item.insumoId!, 'produto');
       }
     }
-    return _campo.inserirLancamento(lancamento);
+    final gravado = await _campo.inserirLancamento(lancamento);
+    if (gravado.usuarioId != lancamento.usuarioId) {
+      // Código repetido de outra pessoa: não devolve o lançamento alheio.
+      throw DadoInvalidoException(
+        'código',
+        'código do celular já usado; anote de novo',
+      );
+    }
+    return gravado;
   }
 
   /// Faz as contas de conferência para o lançamento (sem gravar nada).

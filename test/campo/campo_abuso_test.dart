@@ -12,7 +12,7 @@ import 'ajuda_campo.dart';
 /// Registro pelo celular com usuário e rede capazes de tudo: PIN chutado,
 /// JSON torto, sessão adulterada, envio repetido, números absurdos.
 ///
-/// Casos com `skip: 'PROBLEMA Cn ...'` mostram o que hoje está errado.
+/// Os casos C1 a C7 eram problemas achados aqui e já corrigidos.
 void main() {
   late AmbienteCampo a;
   setUp(() async => a = await AmbienteCampo.criar());
@@ -86,11 +86,11 @@ void main() {
         }
         final certo = await post('/api/entrar', {
           'usuarioId': a.trabalhador.id,
-          'segredo': '1234',
+          'segredo': '123456',
         });
         expect(certo.status, 401);
         a.agora = a.agora.add(const Duration(minutes: 16));
-        expect(await entrar(a.trabalhador.id!, '1234'), isNotEmpty);
+        expect(await entrar(a.trabalhador.id!, '123456'), isNotEmpty);
       },
     );
     test('20 erros do mesmo aparelho travam o aparelho', () async {
@@ -99,22 +99,17 @@ void main() {
       }
       final r = await post('/api/entrar', {
         'usuarioId': a.trabalhador.id,
-        'segredo': '1234',
+        'segredo': '123456',
       });
       expect(r.status, 401);
       final outroAparelho = await post('/api/entrar', {
         'usuarioId': a.trabalhador.id,
-        'segredo': '1234',
+        'segredo': '123456',
       }, origem: '10.0.0.2');
       expect(outroAparelho.status, 200);
     });
     test(
       'chutar o PIN por semanas, trocando de aparelho, não adivinha',
-      skip:
-          'PROBLEMA C1: o bloqueio é sempre de 15 min e zera; com PIN de 4 '
-          'números, quem troca de aparelho (IP) testa ~480 PINs por dia e '
-          'acha qualquer PIN em até 21 dias. E qualquer um bloqueia o peão '
-          'de propósito errando 5 vezes',
       () async {
         var tentativas = 0;
         for (var dia = 0; dia < 21; dia++) {
@@ -132,7 +127,7 @@ void main() {
         // Depois de ~10 mil tentativas, o sistema devia ter parado de vez.
         final r = await post('/api/entrar', {
           'usuarioId': a.trabalhador.id,
-          'segredo': '1234',
+          'segredo': '123456',
         }, origem: 'ip-final');
         expect(r.status, 401);
       },
@@ -141,7 +136,7 @@ void main() {
 
   group('sessão', () {
     test('sessão adulterada, cortada ou de outro usuário é recusada', () async {
-      final s = await entrar(a.trabalhador.id!, '1234');
+      final s = await entrar(a.trabalhador.id!, '123456');
       final partes = s.split('.');
       final falsas = [
         '',
@@ -161,29 +156,23 @@ void main() {
       }
     });
     test('sessão vencida (31 dias) é recusada', () async {
-      final s = await entrar(a.trabalhador.id!, '1234');
+      final s = await entrar(a.trabalhador.id!, '123456');
       a.agora = a.agora.add(const Duration(days: 31));
       expect(await a.auth.usuarioDaSessao(s), isNull);
     });
     test('usuário desativado perde a sessão na hora', () async {
-      final s = await entrar(a.trabalhador.id!, '1234');
+      final s = await entrar(a.trabalhador.id!, '123456');
       a.trabalhador.ativo = false;
       await a.campo.salvarUsuario(a.trabalhador);
       expect(await a.auth.usuarioDaSessao(s), isNull);
     });
-    test(
-      'trocar o PIN (celular roubado) derruba as sessões antigas',
-      skip:
-          'PROBLEMA C2: depois de trocar o PIN, a sessão antiga continua '
-          'valendo até 30 dias; "Sair" só apaga o cookie daquele celular',
-      () async {
-        final s = await entrar(a.trabalhador.id!, '1234');
-        await a.auth.trocarSegredo(a.trabalhador, '5678');
-        expect(await a.auth.usuarioDaSessao(s), isNull);
-      },
-    );
+    test('trocar o PIN (celular roubado) derruba as sessões antigas', () async {
+      final s = await entrar(a.trabalhador.id!, '123456');
+      await a.auth.trocarSegredo(a.trabalhador, '567890');
+      expect(await a.auth.usuarioDaSessao(s), isNull);
+    });
     test('trabalhador não acessa a API do administrador', () async {
-      final s = await entrar(a.trabalhador.id!, '1234');
+      final s = await entrar(a.trabalhador.id!, '123456');
       final r = await a.servidor.responder(
         PedidoCampo('GET', '/api/admin/lancamentos', sessao: s),
       );
@@ -193,7 +182,7 @@ void main() {
 
   group('JSON torto', () {
     late String s;
-    setUp(() async => s = await entrar(a.trabalhador.id!, '1234'));
+    setUp(() async => s = await entrar(a.trabalhador.id!, '123456'));
 
     final tortos = <String, String>{
       'vazio': '',
@@ -231,7 +220,7 @@ void main() {
 
   group('valores do lançamento', () {
     late String s;
-    setUp(() async => s = await entrar(a.trabalhador.id!, '1234'));
+    setUp(() async => s = await entrar(a.trabalhador.id!, '123456'));
 
     Future<int> enviar(Map<String, Object?> corpo) async =>
         (await post('/api/lancamentos', corpo, sessao: s)).status;
@@ -286,38 +275,20 @@ void main() {
         expect(await enviar(lanc(obs: '<img src=x onerror=alert(1)>')), 200);
       },
     );
-    test(
-      'data impossível (30/02) é recusada, não vira 02/03',
-      skip:
-          'PROBLEMA C3: DateTime.parse("2026-02-30") vira 02/03/2026 sem '
-          'aviso; o lançamento entra num dia que ninguém digitou',
-      () async {
-        expect(await enviar(lanc(data: '2026-02-30')), 400);
-      },
-    );
-    test(
-      'data muito antiga (antes de 2020) é recusada',
-      skip:
-          'PROBLEMA C4: "0026-12-11" ou "1990-01-01" são aceitos (só o futuro '
-          'é barrado)',
-      () async {
-        expect(await enviar(lanc(data: '0026-12-11')), 400);
-      },
-    );
+    test('data impossível (30/02) é recusada, não vira 02/03', () async {
+      expect(await enviar(lanc(data: '2026-02-30')), 400);
+    });
+    test('data muito antiga (antes de 2020) é recusada', () async {
+      expect(await enviar(lanc(data: '0026-12-11')), 400);
+    });
     test(
       'quantidade maior que a coluna do banco (10 milhões) é recusada',
-      skip:
-          'PROBLEMA C5: 99999999 L passa na tela; no MySQL a coluna '
-          'DECIMAL(10,3) recusa e vira "Erro de persistência" (500)',
       () async {
         expect(await enviar(lanc(quantidade: 99999999)), 400);
       },
     );
     test(
       'nome de produto fora do cadastro com mais de 80 letras é recusado',
-      skip:
-          'PROBLEMA C6: produtoOutro não tem limite; a coluna do banco é '
-          'VARCHAR(80)',
       () async {
         final corpo = lanc();
         corpo['itens'] = [
@@ -330,7 +301,7 @@ void main() {
 
   group('envio repetido e aprovação', () {
     test('o mesmo código 10 vezes grava um lançamento só', () async {
-      final s = await entrar(a.trabalhador.id!, '1234');
+      final s = await entrar(a.trabalhador.id!, '123456');
       for (var i = 0; i < 10; i++) {
         expect((await post('/api/lancamentos', lanc(), sessao: s)).status, 200);
       }
@@ -338,18 +309,15 @@ void main() {
     });
     test(
       'código igual vindo de OUTRO usuário não devolve o lançamento alheio',
-      skip:
-          'PROBLEMA C7 (leve): quem manda um código já usado recebe de volta '
-          'o lançamento de outra pessoa (id e situação)',
       () async {
-        final s = await entrar(a.trabalhador.id!, '1234');
+        final s = await entrar(a.trabalhador.id!, '123456');
         await post('/api/lancamentos', lanc(), sessao: s);
         final outro = await a.auth.criarUsuario(
           nome: 'Outro',
           papel: PapelUsuario.trabalhador,
-          segredo: '4321',
+          segredo: '654321',
         );
-        final s2 = await entrar(outro.id!, '4321');
+        final s2 = await entrar(outro.id!, '654321');
         final r = await post('/api/lancamentos', lanc(), sessao: s2);
         expect(r.status, 400);
       },

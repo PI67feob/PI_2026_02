@@ -52,7 +52,7 @@ class AmbienteCampo {
     final trabalhador = await auth.criarUsuario(
       nome: 'Zé',
       papel: PapelUsuario.trabalhador,
-      segredo: '1234',
+      segredo: '123456',
     );
     final admin = await auth.criarUsuario(
       nome: 'Chefe',

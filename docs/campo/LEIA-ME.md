@@ -13,7 +13,7 @@ dart run bin/campo.dart --exemplo
 ```
 
 - Celular do trabalhador: <http://127.0.0.1:8090/> (entre como
-  "Trabalhador de teste", PIN `1234`).
+  "Trabalhador de teste", PIN `123456`).
 - Aprovações: <http://127.0.0.1:8090/aprovacoes> ("Administrador de teste",
   senha `admin1234`).
 
@@ -77,8 +77,14 @@ celular depois da primeira abertura com sinal.
 ## Segurança
 
 - PIN e senha só como hash PBKDF2-SHA256 com sal; nunca em texto.
-- 5 erros seguidos bloqueiam o usuário por 15 minutos; 20 erros do mesmo
-  endereço bloqueiam o endereço.
+- PIN de 6 números. 5 erros seguidos bloqueiam o usuário; cada bloqueio
+  seguido dura o dobro (15 min, 30 min, 1 h, 2 h). No 3º bloqueio, a tela de
+  aprovações avisa o administrador; no 5º, o usuário fica travado até o
+  administrador trocar o PIN (`--usuarios`). 20 erros do mesmo endereço
+  bloqueiam o endereço.
+- Trocar o PIN ou desativar o usuário derruba todas as sessões dele.
+- Datas impossíveis (30/02) ou antes de 2000 são recusadas, e números e
+  textos têm o mesmo limite das colunas do banco.
 - Cookie `HttpOnly` e `SameSite=Strict` (e `Secure` com `--https`); a API só
   aceita JSON e recusa pedido de outro site.
 - Cabeçalhos de proteção (CSP, `X-Frame-Options`, `nosniff`); texto do usuário

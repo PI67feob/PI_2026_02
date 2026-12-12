@@ -51,6 +51,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
     <button type="button" class="botao botao--secundario" id="atualizar">Atualizar</button>
     <button type="button" class="botao botao--secundario" id="sair">Sair</button>
   </div>
+  <p class="aviso aviso--alerta" id="alertas" hidden></p>
   <p class="resumo-fila" id="resumo-fila"></p>
   <div class="lista-cartoes" id="lista"></div>
 </section>

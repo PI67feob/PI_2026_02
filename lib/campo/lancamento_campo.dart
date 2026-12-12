@@ -29,6 +29,33 @@ enum SituacaoLancamento {
   }
 }
 
+/// Maior quantidade aceita num produto (a coluna é DECIMAL(10,3)).
+const quantidadeMaxima = 9999999.999;
+
+/// Ano mais antigo aceito numa data de aplicação.
+const anoMinimo = 2000;
+
+/// Lê uma data no formato AAAA-MM-DD, conferindo se o dia existe (30/02 não
+/// vira 02/03) e se o ano é de [anoMinimo] em diante. Lança
+/// [DadoInvalidoException] com a frase para a tela.
+DateTime lerDataIso(String texto) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(texto.trim());
+  if (m == null) {
+    throw DadoInvalidoException('data', 'use o formato AAAA-MM-DD');
+  }
+  final ano = int.parse(m.group(1)!);
+  final mes = int.parse(m.group(2)!);
+  final dia = int.parse(m.group(3)!);
+  final data = DateTime(ano, mes, dia);
+  if (data.year != ano || data.month != mes || data.day != dia) {
+    throw DadoInvalidoException('data', 'o dia $texto não existe');
+  }
+  if (ano < anoMinimo) {
+    throw DadoInvalidoException('data', 'use uma data de $anoMinimo em diante');
+  }
+  return data;
+}
+
 /// Medidas que o trabalhador pode usar para dizer quanto gastou.
 const unidadesDeQuantidade = ['L', 'mL', 'kg', 'g'];
 
@@ -61,6 +88,12 @@ class ItemLancamento {
     }
     if (!quantidade.isFinite || quantidade <= 0) {
       throw DadoInvalidoException('quantidade', 'deve ser maior que zero');
+    }
+    if (quantidade > quantidadeMaxima) {
+      throw DadoInvalidoException('quantidade', 'número grande demais');
+    }
+    if ((this.produtoOutro?.length ?? 0) > 80) {
+      throw DadoInvalidoException('nome do produto', 'use até 80 letras');
     }
     if (!unidadesDeQuantidade.contains(unidade)) {
       throw DadoInvalidoException(
@@ -168,9 +201,21 @@ class LancamentoCampo extends Entidade {
     if (tanques != null && (!tanques!.isFinite || tanques! <= 0)) {
       throw DadoInvalidoException('tanques', 'deve ser maior que zero');
     }
+    if (tanques != null && tanques! > 999999.99) {
+      throw DadoInvalidoException('tanques', 'número grande demais');
+    }
     if (horasAteChuva != null &&
         (!horasAteChuva!.isFinite || horasAteChuva! < 0)) {
       throw DadoInvalidoException('horas até a chuva', 'não pode ser negativa');
+    }
+    if (horasAteChuva != null && horasAteChuva! > 9999.99) {
+      throw DadoInvalidoException('horas até a chuva', 'número grande demais');
+    }
+    if (this.data.year < anoMinimo) {
+      throw DadoInvalidoException(
+        'data',
+        'use uma data de $anoMinimo em diante',
+      );
     }
     if ((this.observacao?.length ?? 0) > 255) {
       throw DadoInvalidoException('observação', 'use até 255 letras');

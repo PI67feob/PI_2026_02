@@ -32,6 +32,8 @@ class CampoRepositoryMysql implements CampoRepository {
           'ativo': usuario.ativo ? 1 : 0,
           'tentativas_erradas': usuario.tentativasErradas,
           'bloqueado_ate': _dataHora(usuario.bloqueadoAte),
+          'bloqueios': usuario.bloqueios,
+          'versao_sessao': usuario.versaoSessao,
         },
       );
       return usuario;
@@ -270,6 +272,8 @@ class CampoRepositoryMysql implements CampoRepository {
       ativo: l['ativo'].toString() == '1',
       tentativasErradas: inteiro(l['tentativas_erradas']),
       bloqueadoAte: _dataHoraOuNulo(l['bloqueado_ate']),
+      bloqueios: inteiro(l['bloqueios']),
+      versaoSessao: inteiro(l['versao_sessao']),
     );
   }
 

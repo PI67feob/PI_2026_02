@@ -105,10 +105,22 @@ async function carregarFila() {
     mensagem((r.corpo && r.corpo.erro) || 'Erro ao carregar a fila.', 'erro');
     return;
   }
+  mostrarAlertas();
   const lista = $('lista');
   lista.replaceChildren();
   $('resumo-fila').textContent = r.corpo.length + ' lançamento(s)';
   for (const l of r.corpo) lista.appendChild(cartao(l));
+}
+
+async function mostrarAlertas() {
+  const r = await api('GET', '/api/admin/alertas');
+  const alertas = r.status === 200 ? r.corpo : [];
+  const caixa = $('alertas');
+  caixa.hidden = !alertas.length;
+  caixa.textContent = alertas.map((u) => u.travado
+    ? u.nome + ': travado por PIN errado. Troque o PIN com: dart run bin/campo.dart --usuarios'
+    : u.nome + ': ' + u.bloqueios + ' bloqueios seguidos por PIN errado (alguém pode estar tentando adivinhar).'
+  ).join(' ');
 }
 
 function dado(dl, rotulo, valor) {

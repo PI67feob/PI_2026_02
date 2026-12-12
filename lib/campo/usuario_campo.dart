@@ -49,6 +49,14 @@ class UsuarioCampo extends Entidade {
   /// Até quando o acesso fica bloqueado depois de errar demais.
   DateTime? bloqueadoAte;
 
+  /// Quantos bloqueios seguidos, sem um acesso certo no meio. Cada bloqueio
+  /// dura o dobro do anterior; depois de `Autenticacao.bloqueiosParaTravar`,
+  /// só o administrador libera (trocando o PIN).
+  int bloqueios;
+
+  /// Muda quando o PIN é trocado: todas as sessões antigas deixam de valer.
+  int versaoSessao;
+
   /// Cria o usuário. Lança [DadoInvalidoException] se o nome estiver vazio.
   UsuarioCampo({
     required String nome,
@@ -57,6 +65,8 @@ class UsuarioCampo extends Entidade {
     this.ativo = true,
     this.tentativasErradas = 0,
     this.bloqueadoAte,
+    this.bloqueios = 0,
+    this.versaoSessao = 1,
     super.id,
   }) {
     this.nome = nome;
@@ -66,7 +76,11 @@ class UsuarioCampo extends Entidade {
   String get nome => _nome;
 
   set nome(String valor) {
-    _nome = textoObrigatorio(valor, 'nome do usuário');
+    final texto = textoObrigatorio(valor, 'nome do usuário');
+    if (texto.length > 80) {
+      throw DadoInvalidoException('nome do usuário', 'use até 80 letras');
+    }
+    _nome = texto;
   }
 
   /// `true` para administrador.

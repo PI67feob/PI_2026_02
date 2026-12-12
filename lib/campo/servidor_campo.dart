@@ -241,6 +241,17 @@ class ServidorCampo {
   }
 
   Future<RespostaCampo> _apiAdmin(PedidoCampo p, UsuarioCampo admin) async {
+    if (p.metodo == 'GET' && p.caminho == '/api/admin/alertas') {
+      return RespostaCampo.ok([
+        for (final u in await autenticacao.usuariosComAlerta())
+          {
+            'id': u.id,
+            'nome': u.nome,
+            'bloqueios': u.bloqueios,
+            'travado': Autenticacao.travado(u),
+          },
+      ]);
+    }
     if (p.metodo == 'GET' && p.caminho == '/api/admin/lancamentos') {
       final codigo = p.parametros['situacao'] ?? 'pendente';
       final situacao = codigo == 'todos'
@@ -308,7 +319,7 @@ class ServidorCampo {
   // ------------------------------------------------------------------
 
   LancamentoCampo _lancamento(Map<String, dynamic> d, UsuarioCampo autor) {
-    final data = DateTime.parse((d['data'] ?? '').toString());
+    final data = lerDataIso((d['data'] ?? '').toString());
     final hoje = DateTime.now();
     if (data.isAfter(DateTime(hoje.year, hoje.month, hoje.day + 1))) {
       throw const FormatException('a data não pode ser no futuro');
@@ -334,7 +345,7 @@ class ServidorCampo {
       return const CorrecaoLancamento();
     }
     return CorrecaoLancamento(
-      data: c['data'] == null ? null : DateTime.parse(c['data'].toString()),
+      data: c['data'] == null ? null : lerDataIso(c['data'].toString()),
       operacaoId: c['operacaoId'] == null
           ? null
           : _inteiro(c['operacaoId'], 'operação'),

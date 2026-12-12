@@ -13,21 +13,21 @@ void main() {
   });
 
   test('confere o PIN certo e recusa o errado', () {
-    final hash = gerarHashSegredo('1234', voltas: 10);
-    expect(hash, isNot(contains('1234')));
-    expect(conferirSegredo('1234', hash), isTrue);
+    final hash = gerarHashSegredo('123456', voltas: 10);
+    expect(hash, isNot(contains('123456')));
+    expect(conferirSegredo('123456', hash), isTrue);
     expect(conferirSegredo('1235', hash), isFalse);
   });
 
   test('o mesmo PIN gera hashes diferentes (sal aleatório)', () {
     expect(
-      gerarHashSegredo('1234', voltas: 10),
-      isNot(gerarHashSegredo('1234', voltas: 10)),
+      gerarHashSegredo('123456', voltas: 10),
+      isNot(gerarHashSegredo('123456', voltas: 10)),
     );
   });
 
   test('hash estragado não passa', () {
-    expect(conferirSegredo('1234', 'qualquer coisa'), isFalse);
-    expect(conferirSegredo('1234', r'pbkdf2-sha256$x$a$b'), isFalse);
+    expect(conferirSegredo('123456', 'qualquer coisa'), isFalse);
+    expect(conferirSegredo('123456', r'pbkdf2-sha256$x$a$b'), isFalse);
   });
 }

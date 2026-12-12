@@ -19,8 +19,9 @@ class AcessoNegadoException extends AgroGestorException {
 ///
 /// A chave da sessão é assinada com [chaveAssinatura] (HMAC-SHA256), então o
 /// servidor não precisa guardar sessões: elas continuam valendo depois de um
-/// reinício, enquanto a chave for a mesma. Desativar o usuário derruba a
-/// sessão na hora, porque cada pedido confere se ele ainda está ativo.
+/// reinício, enquanto a chave for a mesma. Desativar o usuário ou trocar o
+/// PIN derruba a sessão na hora: cada pedido confere se ele ainda está ativo
+/// e se a versão da sessão ainda é a atual.
 class Autenticacao {
   final CampoRepository _repo;
   final List<int> _chave;
@@ -32,8 +33,15 @@ class Autenticacao {
   /// Quantos erros seguidos bloqueiam o usuário.
   static const errosParaBloquear = 5;
 
-  /// Por quanto tempo o usuário fica bloqueado.
+  /// Duração do primeiro bloqueio; cada bloqueio seguido dura o dobro.
   static const tempoDeBloqueio = Duration(minutes: 15);
+
+  /// Bloqueios seguidos a partir dos quais o administrador é avisado.
+  static const bloqueiosParaAvisar = 3;
+
+  /// Bloqueios seguidos que travam o usuário até o administrador trocar o
+  /// PIN (são no máximo 25 chutes, de um milhão de PINs possíveis).
+  static const bloqueiosParaTravar = 5;
 
   /// Quanto tempo o celular fica conectado sem pedir o PIN de novo.
   static const duracaoDaSessao = Duration(days: 30);
@@ -61,7 +69,7 @@ class Autenticacao {
 
   /// Cria um usuário novo, guardando só o hash do segredo.
   ///
-  /// Trabalhador usa PIN de 4 a 6 números; administrador usa senha com pelo
+  /// Trabalhador usa PIN de 6 números; administrador usa senha com pelo
   /// menos 8 letras. Lança [DadoInvalidoException] se o segredo não servir ou
   /// se o nome já existir.
   Future<UsuarioCampo> criarUsuario({
@@ -84,21 +92,43 @@ class Autenticacao {
     );
   }
 
-  /// Troca o PIN ou a senha e tira o bloqueio.
+  /// Troca o PIN ou a senha, tira o bloqueio e derruba todas as sessões
+  /// abertas (celular roubado ou perdido).
   Future<void> trocarSegredo(UsuarioCampo usuario, String novo) async {
     validarSegredo(usuario.papel, novo);
     usuario
       ..segredoHash = gerarHashSegredo(novo, voltas: voltas)
       ..tentativasErradas = 0
-      ..bloqueadoAte = null;
+      ..bloqueadoAte = null
+      ..bloqueios = 0
+      ..versaoSessao += 1;
     await _repo.salvarUsuario(usuario);
   }
+
+  /// Derruba todas as sessões do usuário sem trocar o PIN.
+  Future<void> encerrarSessoes(UsuarioCampo usuario) async {
+    usuario.versaoSessao += 1;
+    await _repo.salvarUsuario(usuario);
+  }
+
+  /// Usuários que precisam de atenção do administrador: travados ou com
+  /// [bloqueiosParaAvisar] bloqueios seguidos (alguém pode estar chutando o
+  /// PIN).
+  Future<List<UsuarioCampo>> usuariosComAlerta() async {
+    return [
+      for (final u in await _repo.listarUsuarios())
+        if (u.ativo && u.bloqueios >= bloqueiosParaAvisar) u,
+    ];
+  }
+
+  /// `true` se o usuário está travado até o administrador trocar o PIN.
+  static bool travado(UsuarioCampo u) => u.bloqueios >= bloqueiosParaTravar;
 
   /// Lança [DadoInvalidoException] se [segredo] não serve para o [papel].
   static void validarSegredo(PapelUsuario papel, String segredo) {
     if (papel == PapelUsuario.trabalhador) {
-      if (!RegExp(r'^\d{4,6}$').hasMatch(segredo)) {
-        throw DadoInvalidoException('PIN', 'use de 4 a 6 números');
+      if (!RegExp(r'^[0-9]{6}$').hasMatch(segredo)) {
+        throw DadoInvalidoException('PIN', 'use 6 números');
       }
     } else if (segredo.length < 8) {
       throw DadoInvalidoException('senha', 'use pelo menos 8 letras');
@@ -127,6 +157,12 @@ class Autenticacao {
       _anotarErro(origem, agora);
       throw const AcessoNegadoException('Usuário ou PIN errado.');
     }
+    if (travado(usuario)) {
+      throw const AcessoNegadoException(
+        'Acesso travado por muitos PINs errados. Peça ao administrador '
+        'um PIN novo.',
+      );
+    }
     final bloqueio = usuario.bloqueadoAte;
     if (bloqueio != null && bloqueio.isAfter(agora)) {
       throw AcessoNegadoException(
@@ -139,22 +175,28 @@ class Autenticacao {
       _anotarErro(origem, agora);
       usuario.tentativasErradas++;
       if (usuario.tentativasErradas >= errosParaBloquear) {
+        // Cada bloqueio seguido dura o dobro: 15 min, 30 min, 1 h, 2 h...
+        final duracao = tempoDeBloqueio * (1 << usuario.bloqueios);
         usuario
           ..tentativasErradas = 0
-          ..bloqueadoAte = agora.add(tempoDeBloqueio);
+          ..bloqueios += 1
+          ..bloqueadoAte = agora.add(duracao);
       }
       await _repo.salvarUsuario(usuario);
       throw const AcessoNegadoException('Usuário ou PIN errado.');
     }
 
-    if (usuario.tentativasErradas != 0 || usuario.bloqueadoAte != null) {
+    if (usuario.tentativasErradas != 0 ||
+        usuario.bloqueadoAte != null ||
+        usuario.bloqueios != 0) {
       usuario
         ..tentativasErradas = 0
-        ..bloqueadoAte = null;
+        ..bloqueadoAte = null
+        ..bloqueios = 0;
       await _repo.salvarUsuario(usuario);
     }
     final expira = agora.add(duracaoDaSessao).millisecondsSinceEpoch ~/ 1000;
-    final corpo = '${usuario.id}.$expira';
+    final corpo = '${usuario.id}.${usuario.versaoSessao}.$expira';
     return '$corpo.${_assinar(corpo)}';
   }
 
@@ -165,26 +207,30 @@ class Autenticacao {
       return null;
     }
     final partes = sessao.split('.');
-    if (partes.length != 3) {
+    if (partes.length != 4) {
       return null;
     }
-    final corpo = '${partes[0]}.${partes[1]}';
+    final corpo = '${partes[0]}.${partes[1]}.${partes[2]}';
     if (!iguaisEmTempoConstante(
       utf8.encode(_assinar(corpo)),
-      utf8.encode(partes[2]),
+      utf8.encode(partes[3]),
     )) {
       return null;
     }
     final id = int.tryParse(partes[0]);
-    final expira = int.tryParse(partes[1]);
-    if (id == null || expira == null) {
+    final versao = int.tryParse(partes[1]);
+    final expira = int.tryParse(partes[2]);
+    if (id == null || versao == null || expira == null) {
       return null;
     }
     if (_agora().millisecondsSinceEpoch ~/ 1000 > expira) {
       return null;
     }
     final usuario = await _repo.buscarUsuario(id);
-    return (usuario != null && usuario.ativo) ? usuario : null;
+    if (usuario == null || !usuario.ativo || usuario.versaoSessao != versao) {
+      return null;
+    }
+    return usuario;
   }
 
   String _assinar(String corpo) {

@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS usuario_campo (
     ativo              BOOLEAN       NOT NULL DEFAULT TRUE,
     tentativas_erradas INT           NOT NULL DEFAULT 0,
     bloqueado_ate      DATETIME      NULL,
+    bloqueios          INT           NOT NULL DEFAULT 0,
+    versao_sessao      INT           NOT NULL DEFAULT 1,
 
     CONSTRAINT pk_usuario_campo PRIMARY KEY (id_usuario_campo),
     CONSTRAINT uq_usuario_campo_nome UNIQUE (nome)

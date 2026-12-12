@@ -195,7 +195,7 @@ Future<void> _novoUsuario(Autenticacao auth) async {
       ? PapelUsuario.administrador
       : PapelUsuario.trabalhador;
   final rotulo = papel == PapelUsuario.trabalhador
-      ? 'PIN (4 a 6 números)'
+      ? 'PIN (6 números)'
       : 'Senha (pelo menos 8 letras)';
   final segredo = _perguntar(rotulo, esconder: true);
   if (segredo == null) {
@@ -216,7 +216,11 @@ Future<void> _gerenciarUsuarios(
   final usuarios = await campo.listarUsuarios();
   stdout.writeln('\nUSUÁRIOS DO CELULAR');
   for (final u in usuarios) {
-    final situacao = u.ativo ? 'ativo' : 'desativado';
+    final situacao = !u.ativo
+        ? 'desativado'
+        : Autenticacao.travado(u)
+        ? 'TRAVADO: troque o PIN para liberar'
+        : 'ativo';
     stdout.writeln('  ${u.id}. ${u.nome} (${u.papel.codigo}, $situacao)');
   }
   final id = int.tryParse(_perguntar('Número do usuário (Enter sai)') ?? '');
@@ -229,6 +233,10 @@ Future<void> _gerenciarUsuarios(
   );
   if (acao == '1') {
     escolhido.ativo = !escolhido.ativo;
+    if (!escolhido.ativo) {
+      // Se for reativado depois, as sessões antigas continuam sem valer.
+      escolhido.versaoSessao += 1;
+    }
     await campo.salvarUsuario(escolhido);
     stdout.writeln(
       '${escolhido.nome}: ${escolhido.ativo ? 'ativo' : 'desativado'}.',
@@ -246,7 +254,7 @@ Future<void> _usuariosDeExemplo(Autenticacao auth) async {
   await auth.criarUsuario(
     nome: 'Trabalhador de teste',
     papel: PapelUsuario.trabalhador,
-    segredo: '1234',
+    segredo: '123456',
   );
   await auth.criarUsuario(
     nome: 'Administrador de teste',
@@ -254,7 +262,7 @@ Future<void> _usuariosDeExemplo(Autenticacao auth) async {
     segredo: 'admin1234',
   );
   stdout.writeln(
-    'Usuários de teste: "Trabalhador de teste" (PIN 1234) e '
+    'Usuários de teste: "Trabalhador de teste" (PIN 123456) e '
     '"Administrador de teste" (senha admin1234).',
   );
 }
