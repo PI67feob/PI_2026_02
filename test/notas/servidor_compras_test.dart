@@ -118,6 +118,8 @@ void main() {
     final (s1, html) = await pedir('/');
     expect(s1, 200);
     expect(html, contains('Compras da fazenda'));
+    expect(html, contains('NF por tipo'));
+    expect(html, contains('href="#nf-tipo"'));
     expect(html, contains('cds--g10'));
     expect(html, contains('cds--header'));
     expect(html, isNot(contains('fonts.googleapis.com')));

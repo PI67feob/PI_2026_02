@@ -181,6 +181,8 @@ void main() {
     );
     expect(compras.status, HttpStatus.ok);
     expect(compras.corpo, contains('Compras da fazenda'));
+    expect(compras.corpo, contains('NF por tipo'));
+    expect(compras.corpo, contains('href="#nf-tipo"'));
     expect(compras.corpo, contains('cds--g10'));
     expect(compras.corpo, contains('cds--header'));
     expect(compras.corpo, contains('Nova Aplicação'));

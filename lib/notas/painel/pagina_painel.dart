@@ -64,6 +64,7 @@ ${renderizarCabecalhoCarbon(abaAtiva: 'compras')}
       <li><a class="cc-tabs-link" href="#produtos">Produtos</a></li>
       <li><a class="cc-tabs-link" href="#preco">Preço de um produto</a></li>
       <li><a class="cc-tabs-link" href="#notas">Notas fiscais</a></li>
+      <li><a class="cc-tabs-link" href="#nf-tipo">NF por tipo</a></li>
       <li><a class="cc-tabs-link" href="#procurar">Procurar</a></li>
       <li><a class="cc-tabs-link" href="#importar">Importar</a></li>
       <li><a class="cc-tabs-link" href="#conferir">Conferir erros</a></li>
@@ -519,6 +520,236 @@ const abas = {
       tr.onclick = abrir;
       tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } };
     });
+  },
+
+  async 'nf-tipo'(arg) {
+    const notas = await api('/api/notas');
+    if (!notas.length) {
+      tela(`<div class="cc-stack">
+        <div>
+          <h2 class="cc-section-title">Notas fiscais por tipo</h2>
+          <p class="cc-section-subtitle">Veja as notas fiscais separadas pela espécie ou categoria dos produtos.</p>
+        </div>
+        ${vazioCard(
+          'Nenhuma nota fiscal neste período',
+          'Não há notas fiscais com número registrado no intervalo selecionado. Escolha outro período acima ou importe um XML/CSV.',
+        )}
+      </div>`);
+      return;
+    }
+
+    const cores = [
+      'var(--cds-chart-1)',
+      'var(--cds-chart-2)',
+      'var(--cds-chart-3)',
+      'var(--cds-chart-4)',
+      'var(--cds-chart-6)',
+      'var(--cds-chart-7)',
+      'var(--cds-chart-8)',
+      'var(--cds-chart-5)',
+    ];
+    const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const rotuloBonito = s => {
+      const limpo = String(s ?? '').trim();
+      return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : '(Sem tipo informado)';
+    };
+
+    let modo = 'especie';
+    let filtroChave = '';
+    const argLimpo = norm(arg || '');
+
+    const agruparNotas = () => {
+      const mapa = new Map();
+      for (const n of notas) {
+        const porTipoNaNota = new Map();
+        for (const item of n.itens) {
+          const esp = String(item.especie ?? '').trim();
+          const desc = String(item.descricao ?? '').trim();
+          const nomeBruto = modo === 'detalhado'
+            ? (esp && desc ? `${rotuloBonito(esp)} › ${rotuloBonito(desc)}` : rotuloBonito(esp || desc))
+            : rotuloBonito(esp);
+          const chave = norm(nomeBruto) || '__sem_tipo__';
+          if (!porTipoNaNota.has(chave)) {
+            porTipoNaNota.set(chave, { nome: nomeBruto, itens: [], subtotal: 0 });
+          }
+          const entrada = porTipoNaNota.get(chave);
+          entrada.itens.push(item);
+          entrada.subtotal += item.valorTotal || 0;
+        }
+        const mista = porTipoNaNota.size > 1;
+        for (const [chave, info] of porTipoNaNota.entries()) {
+          if (!mapa.has(chave)) {
+            mapa.set(chave, { chave, nome: info.nome, total: 0, qtdItens: 0, notas: [] });
+          }
+          const g = mapa.get(chave);
+          g.total += info.subtotal;
+          g.qtdItens += info.itens.length;
+          g.notas.push({
+            nota: n,
+            subtotal: info.subtotal,
+            itens: info.itens,
+            mista,
+          });
+        }
+      }
+      const totalNotas = notas.reduce((s, n) => s + (n.total || 0), 0);
+      const lista = [...mapa.values()].map(g => ({
+        ...g,
+        percentual: totalNotas > 0 ? (g.total / totalNotas) * 100 : 0,
+      }));
+      lista.sort((a, b) => b.total - a.total);
+      return { lista, totalNotas };
+    };
+
+    const renderizar = () => {
+      const { lista, totalNotas } = agruparNotas();
+      if (argLimpo && !filtroChave) {
+        const encontrado = lista.find(g => g.chave === argLimpo);
+        if (encontrado) filtroChave = encontrado.chave;
+      }
+      if (filtroChave && !lista.some(g => g.chave === filtroChave)) {
+        filtroChave = '';
+      }
+      const visiveis = filtroChave ? lista.filter(g => g.chave === filtroChave) : lista;
+      const lider = lista[0];
+      const maxGrupo = lider ? lider.total : 0;
+
+      const kpis = `<div class="cc-kpi-grid">
+        ${kpiTile('Tipos com NF', lista.length, modo === 'detalhado' ? 'Espécies e descrições distintas' : 'Espécies distintas no período', 'purple')}
+        ${kpiTile('Notas Fiscais', notas.length, 'Documentos únicos contabilizados', 'teal')}
+        ${kpiTile('Total das Notas', dinheiro(totalNotas), 'Soma líquida sem duplicar notas mistas', 'cyan')}
+        ${kpiTile('Tipo com Maior Valor', lider ? esc(lider.nome) : '—', lider ? `${dinheiro(lider.total)} (${pct(lider.percentual)})` : '', 'green')}
+      </div>`;
+
+      const controles = `<div class="cc-tile">
+        <div class="cc-stack" style="gap:1rem">
+          <div>
+            <div class="cc-kpi-label" style="margin-bottom:0.5rem">Agrupar notas fiscais por</div>
+            <div class="cc-chip-list" style="margin-bottom:0">
+              <button type="button" class="cc-chip-btn" data-modo-nf="especie" aria-pressed="${modo === 'especie'}">Por espécie (grupo principal)</button>
+              <button type="button" class="cc-chip-btn" data-modo-nf="detalhado" aria-pressed="${modo === 'detalhado'}">Por espécie › descrição (detalhado)</button>
+            </div>
+          </div>
+          <div>
+            <div class="cc-kpi-label" style="margin-bottom:0.5rem">Filtrar tipo</div>
+            <ul class="cc-chip-list" style="margin-bottom:0">
+              <li><button type="button" class="cc-chip-btn" data-filtro-nf="" aria-pressed="${filtroChave === ''}">Todos os tipos (${lista.length})</button></li>
+              ${lista.map(g => `<li><button type="button" class="cc-chip-btn" data-filtro-nf="${esc(g.chave)}" aria-pressed="${filtroChave === g.chave}">${esc(g.nome)} (${g.notas.length} NF)</button></li>`).join('')}
+            </ul>
+          </div>
+        </div>
+      </div>`;
+
+      const grafico = `<div class="cc-chart-box">
+        <h3 class="cc-section-title">Participação das notas por tipo</h3>
+        <p class="cc-section-subtitle">Comparativo de valor das notas fiscais em cada categoria.</p>
+        <div class="cc-hbar-list">
+          ${lista.map((g, idx) => {
+            const cor = cores[idx % cores.length];
+            const largura = maxGrupo > 0 ? Math.max(2, (g.total / maxGrupo) * 100) : 0;
+            return `<div>
+              <div class="cc-hbar-item__head">
+                <strong>${esc(g.nome)}</strong>
+                <span class="cc-num">${dinheiro(g.total)} · ${pct(g.percentual)} (${g.notas.length} NF)</span>
+              </div>
+              <div class="cc-hbar-track" aria-hidden="true">
+                <div class="cc-hbar-fill" style="width:${largura}%;background-color:${cor}"></div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+
+      const blocos = visiveis.map((g, idx) => {
+        const blocoId = `nft-${idx}`;
+        return tabela(
+          [
+            { t: 'Data' },
+            { t: 'Número NF' },
+            { t: 'Loja' },
+            { t: 'Descrição / Produtos' },
+            { t: 'Itens no tipo', v: 1 },
+            { t: 'Valor no tipo', v: 1 },
+          ],
+          g.notas.map((entry, nIdx) => {
+            const n = entry.nota;
+            const resumoItens = [...new Set(entry.itens.map(i => i.descricao || i.produto).filter(Boolean))].slice(0, 3).join(', ');
+            const badgeMista = entry.mista
+              ? ' <span class="cds--tag cds--tag--sm cds--tag--cool-gray"><span class="cds--tag__label">Nota mista</span></span>'
+              : '';
+            return {
+              attr: `class="cc-row-clickable" data-nft-grupo="${blocoId}" data-nft-idx="${nIdx}" tabindex="0" aria-expanded="false"`,
+              c: [
+                esc(n.data ?? '—'),
+                `<span class="cc-mono">NF ${esc(n.numero)}</span>`,
+                esc(n.loja),
+                `<span>${esc(resumoItens || 'Itens sem descrição')}</span>${badgeMista}`,
+                entry.itens.length,
+                dinheiro(entry.subtotal),
+              ],
+            };
+          }),
+          {
+            titulo: esc(g.nome),
+            subtitulo: `${g.notas.length} ${g.notas.length === 1 ? 'nota fiscal' : 'notas fiscais'} · ${g.qtdItens} ${g.qtdItens === 1 ? 'item' : 'itens'} · Total no tipo: ${dinheiro(g.total)} (${pct(g.percentual)})`,
+          },
+        );
+      }).join('');
+
+      tela(`<div class="cc-stack">
+        <div>
+          <h2 class="cc-section-title">Notas fiscais por tipo</h2>
+          <p class="cc-section-subtitle">Veja as notas fiscais separadas por tipo de gasto. Clique em uma nota para conferir os itens e abrir o link.</p>
+        </div>
+        ${kpis}
+        ${controles}
+        ${grafico}
+        ${blocos}
+      </div>`);
+
+      document.querySelectorAll('button[data-modo-nf]').forEach(btn => {
+        btn.onclick = () => {
+          modo = btn.dataset.modoNf;
+          filtroChave = '';
+          renderizar();
+        };
+      });
+      document.querySelectorAll('button[data-filtro-nf]').forEach(btn => {
+        btn.onclick = () => {
+          filtroChave = btn.dataset.filtroNf;
+          renderizar();
+        };
+      });
+      document.querySelectorAll('tr[data-nft-grupo]').forEach(tr => {
+        const gIdx = Number(tr.dataset.nftGrupo.replace('nft-', ''));
+        const nIdx = Number(tr.dataset.nftIdx);
+        const entry = visiveis[gIdx].notas[nIdx];
+        const abrirNota = () => {
+          const prox = tr.nextElementSibling;
+          if (prox && prox.classList.contains('cc-row-detail')) {
+            prox.remove();
+            tr.classList.remove('cc-row-open');
+            tr.setAttribute('aria-expanded', 'false');
+            return;
+          }
+          tr.classList.add('cc-row-open');
+          tr.setAttribute('aria-expanded', 'true');
+          const rodapeMista = entry.mista
+            ? `<div class="cc-subtext">Esta NF também possui itens de outro tipo. Valor total da nota completa: <strong class="cc-num">${dinheiro(entry.nota.total)}</strong>.</div>`
+            : '';
+          tr.insertAdjacentHTML(
+            'afterend',
+            `<tr class="cc-row-detail"><td colspan="6"><div class="cc-stack" style="gap:0.5rem">${entry.itens.map(i =>
+              `<div><strong>${esc(i.produto)}</strong>${i.descricao ? ` <span class="cc-subtext">(${esc(i.descricao)})</span>` : ''} · ${i.quantidade == null ? '' : qtd.format(i.quantidade) + ' ' + esc(i.unidadeCurta) + ' · '}<span class="cc-num"><strong>${dinheiro(i.valorTotal)}</strong></span>${i.link.startsWith('http') ? ` · <a href="${esc(i.link)}" target="_blank" rel="noopener">abrir a nota</a>` : ''}</div>`,
+            ).join('')}${rodapeMista}</div></td></tr>`,
+          );
+        };
+        tr.onclick = abrirNota;
+        tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirNota(); } };
+      });
+    };
+
+    renderizar();
   },
 
   async procurar(arg) {
