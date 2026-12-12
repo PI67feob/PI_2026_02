@@ -56,6 +56,18 @@ DateTime lerDataIso(String texto) {
   return data;
 }
 
+/// Maior texto aceito num campo "Outro" (o que o trabalhador escreve quando
+/// a área, o talhão, o trabalho, o equipamento ou a pessoa não está na lista).
+const tamanhoMaximoOutro = 120;
+
+String? _outroValido(String? texto, String campo) {
+  final t = textoOpcional(texto);
+  if (t != null && t.length > tamanhoMaximoOutro) {
+    throw DadoInvalidoException(campo, 'use até $tamanhoMaximoOutro letras');
+  }
+  return t;
+}
+
 /// Medidas que o trabalhador pode usar para dizer quanto gastou.
 const unidadesDeQuantidade = ['L', 'mL', 'kg', 'g'];
 
@@ -128,14 +140,43 @@ class LancamentoCampo extends Entidade {
   /// Dia da aplicação, sem horário.
   final DateTime data;
 
-  /// Tipo de trabalho (pulverização, adubação...).
-  final int operacaoId;
+  /// Área escolhida no celular. Nula quando o trabalhador escolheu "Outra"
+  /// e escreveu o nome em [areaOutro] (ou em lançamentos antigos).
+  final int? areaId;
 
-  /// Equipamento usado.
-  final int aplicadorId;
+  /// Nome da área escrito pelo trabalhador quando ela não estava na lista.
+  final String? areaOutro;
 
-  /// Talhões onde aplicou (ao menos um).
+  /// Tipo de trabalho (pulverização, adubação...). Nulo quando veio como
+  /// "Outro" ([operacaoOutro]).
+  final int? operacaoId;
+
+  /// Trabalho escrito pelo trabalhador quando não estava na lista.
+  final String? operacaoOutro;
+
+  /// Equipamentos (aplicadores) usados na operação. Pode ficar vazio só se
+  /// o trabalhador escreveu um equipamento fora da lista em [aplicadorOutro].
+  final List<int> aplicadorIds;
+
+  /// Equipamento escrito pelo trabalhador quando não estava na lista.
+  final String? aplicadorOutro;
+
+  /// Primeiro equipamento da lista, ou nulo se todos vieram como "Outro".
+  int? get aplicadorId => aplicadorIds.isEmpty ? null : aplicadorIds.first;
+
+  /// Talhões onde aplicou. Pode ficar vazio só se o trabalhador escreveu um
+  /// talhão fora da lista em [talhaoOutro].
   final List<int> talhaoIds;
+
+  /// Talhão escrito pelo trabalhador quando não estava na lista.
+  final String? talhaoOutro;
+
+  /// Pessoas que aplicaram junto (usuários do celular). Sempre inclui quem
+  /// enviou ([usuarioId]).
+  final List<int> trabalhadorIds;
+
+  /// Nome de quem aplicou junto e não tem cadastro no celular.
+  final String? trabalhadorOutro;
 
   /// Produtos e quanto foi gasto (ao menos um).
   final List<ItemLancamento> itens;
@@ -168,14 +209,22 @@ class LancamentoCampo extends Entidade {
   int? aplicacaoId;
 
   /// Cria o lançamento. Lança [DadoInvalidoException] se faltar código,
-  /// talhão ou produto, ou se um número for negativo.
+  /// equipamento, talhão ou produto, ou se um número for negativo.
   LancamentoCampo({
     required String codigo,
     required this.usuarioId,
     required DateTime data,
     required this.operacaoId,
-    required this.aplicadorId,
+    String? operacaoOutro,
+    int? aplicadorId,
+    List<int>? aplicadorIds,
+    String? aplicadorOutro,
     required List<int> talhaoIds,
+    String? talhaoOutro,
+    this.areaId,
+    String? areaOutro,
+    List<int> trabalhadorIds = const [],
+    String? trabalhadorOutro,
     required List<ItemLancamento> itens,
     required this.enviadoEm,
     this.tanques,
@@ -189,11 +238,39 @@ class LancamentoCampo extends Entidade {
     super.id,
   }) : codigo = _codigoValido(codigo),
        data = DateTime(data.year, data.month, data.day),
+       aplicadorIds = List.unmodifiable(
+         (aplicadorIds ?? (aplicadorId == null ? const <int>[] : [aplicadorId]))
+             .toSet(),
+       ),
        talhaoIds = List.unmodifiable(talhaoIds.toSet()),
+       trabalhadorIds = List.unmodifiable({usuarioId, ...trabalhadorIds}),
+       operacaoOutro = _outroValido(operacaoOutro, 'trabalho (outro)'),
+       aplicadorOutro = _outroValido(aplicadorOutro, 'equipamento (outro)'),
+       talhaoOutro = _outroValido(talhaoOutro, 'talhão (outro)'),
+       areaOutro = _outroValido(areaOutro, 'área (outra)'),
+       trabalhadorOutro = _outroValido(trabalhadorOutro, 'quem aplicou'),
        itens = List.unmodifiable(itens),
        observacao = textoOpcional(observacao) {
-    if (this.talhaoIds.isEmpty) {
+    if (operacaoId == null && this.operacaoOutro == null) {
+      throw DadoInvalidoException('trabalho', 'escolha o trabalho feito');
+    }
+    if (this.aplicadorIds.isEmpty && this.aplicadorOutro == null) {
+      throw DadoInvalidoException(
+        'equipamentos',
+        'escolha ao menos um equipamento',
+      );
+    }
+    if (this.talhaoIds.isEmpty && this.talhaoOutro == null) {
       throw DadoInvalidoException('talhões', 'escolha ao menos um talhão');
+    }
+    if (areaId != null && this.areaOutro != null) {
+      throw DadoInvalidoException('área', 'escolha uma área só');
+    }
+    if (this.areaOutro != null && this.talhaoIds.isNotEmpty) {
+      throw DadoInvalidoException(
+        'talhões',
+        'a área não está na lista: escreva o nome do talhão',
+      );
     }
     if (this.itens.isEmpty) {
       throw DadoInvalidoException('produtos', 'informe ao menos um produto');
@@ -232,4 +309,16 @@ class LancamentoCampo extends Entidade {
 
   /// `true` enquanto espera o administrador.
   bool get pendente => situacao == SituacaoLancamento.pendente;
+
+  /// O que veio escrito à mão ("Outro") e o administrador precisa ligar a um
+  /// cadastro antes de aprovar. Quem aplicou junto não entra: o nome vai
+  /// para a observação da aplicação.
+  List<String> get foraDoCadastro => [
+    if (areaOutro != null) 'área "$areaOutro"',
+    if (talhaoOutro != null) 'talhão "$talhaoOutro"',
+    if (operacaoOutro != null) 'trabalho "$operacaoOutro"',
+    if (aplicadorOutro != null) 'equipamento "$aplicadorOutro"',
+    for (final i in itens)
+      if (i.insumoId == null) 'produto "${i.produtoOutro}"',
+  ];
 }

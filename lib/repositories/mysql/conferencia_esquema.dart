@@ -66,6 +66,19 @@ const List<PecaDoBanco> pecasDoBanco = [
     'registro pelo celular',
     obrigatoria: false,
   ),
+  PecaDoBanco(
+    'lancamento_campo',
+    'lancamentos_campo_atualizar.sql',
+    'registro pelo celular com "Outros"',
+    coluna: 'talhao_outro',
+    obrigatoria: false,
+  ),
+  PecaDoBanco(
+    'lancamento_campo_trabalhador',
+    'lancamentos_campo_atualizar.sql',
+    'registro pelo celular: quem aplicou',
+    obrigatoria: false,
+  ),
 ];
 
 /// Resultado da conferência do banco.

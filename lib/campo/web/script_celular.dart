@@ -1,19 +1,35 @@
-/// Comportamento da tela do celular: login, formulário, fila guardada no
-/// celular e envio quando houver sinal.
+/// Comportamento da tela do celular: login, formulário, conferência, fila
+/// guardada no celular e envio quando houver sinal.
 ///
 /// Todo texto que veio de fora entra na página por `textContent`, nunca por
 /// `innerHTML`, para ninguém conseguir injetar código pela observação.
+///
+/// Pensado para quem se perde: o que foi digitado fica guardado (rascunho)
+/// mesmo se fechar a página, o botão Voltar do celular volta de tela em vez
+/// de sair, toque duplo não manda duas vezes, e o que não foi aceito pode
+/// ser aberto de novo para corrigir.
 const scriptCelular = r'''
 'use strict';
 
 const CHAVE_FILA = 'campo.fila';
 const CHAVE_CADASTRO = 'campo.cadastro';
 const CHAVE_USUARIO = 'campo.usuario';
+const CHAVE_RASCUNHO = 'campo.rascunho';
+const OUTRO = '__outro__';
+const LIMITE_QTD = 9999999;
+const TEMPO_LIMITE_MS = 20000;
 
 const $ = (id) => document.getElementById(id);
 let cadastro = lerLocal(CHAVE_CADASTRO, null);
+let usuario = null;
 let pessoaEscolhida = null;
 let enviando = false;
+let entrando = false;
+let estado = null;
+let pronto = null; // lançamento conferido, esperando "Está certo, enviar"
+let confirmandoDescarte = null;
+
+// ---------------- Guardar no celular ----------------
 
 function lerLocal(chave, padrao) {
   try {
@@ -25,10 +41,25 @@ function lerLocal(chave, padrao) {
 }
 
 function gravarLocal(chave, valor) {
-  localStorage.setItem(chave, JSON.stringify(valor));
+  try {
+    localStorage.setItem(chave, JSON.stringify(valor));
+    return true;
+  } catch (e) {
+    mensagem('A memória do celular está cheia. Envie o que está guardado.', 'erro');
+    return false;
+  }
 }
 
-function fila() { return lerLocal(CHAVE_FILA, []); }
+function fila() {
+  const f = lerLocal(CHAVE_FILA, []);
+  return Array.isArray(f) ? f : [];
+}
+
+function minhaFila() {
+  return fila().filter((x) => !usuario || x.usuarioId === usuario.id || x.usuarioId == null);
+}
+
+// ---------------- Tela ----------------
 
 function mensagem(texto, tipo) {
   const m = $('mensagem');
@@ -39,44 +70,96 @@ function mensagem(texto, tipo) {
 }
 
 async function api(metodo, caminho, dados) {
+  const controle = typeof AbortController === 'function' ? new AbortController() : null;
+  const relogio = controle ? setTimeout(() => controle.abort(), TEMPO_LIMITE_MS) : null;
   const opcoes = { method: metodo, credentials: 'same-origin', headers: {} };
+  if (controle) opcoes.signal = controle.signal;
   if (dados !== undefined) {
     opcoes.headers['Content-Type'] = 'application/json';
     opcoes.body = JSON.stringify(dados);
   }
-  const r = await fetch(caminho, opcoes);
-  let corpo = null;
-  try { corpo = await r.json(); } catch (e) { corpo = null; }
-  return { status: r.status, corpo: corpo };
+  try {
+    const r = await fetch(caminho, opcoes);
+    let corpo = null;
+    try { corpo = await r.json(); } catch (e) { corpo = null; }
+    return { status: r.status, corpo: corpo };
+  } finally {
+    if (relogio) clearTimeout(relogio);
+  }
 }
 
-function mostrarTela(id) {
+const TELAS = ['tela-entrar', 'tela-nova', 'tela-conferir', 'tela-meus'];
+
+function mostrarTela(id, semHistorico) {
+  if (!TELAS.includes(id)) id = 'tela-nova';
   for (const t of document.querySelectorAll('.tela')) t.hidden = t.id !== id;
   $('menu').hidden = id === 'tela-entrar';
   for (const b of document.querySelectorAll('[data-tela]')) {
     b.classList.toggle('botao--ativo', b.dataset.tela === id);
   }
+  if (!semHistorico && id !== 'tela-entrar') {
+    const hash = '#' + id.replace('tela-', '');
+    if (location.hash !== hash) history.pushState({ tela: id }, '', hash);
+  }
   if (id === 'tela-meus') desenharMeus();
+  window.scrollTo(0, 0);
+}
+
+// Botão Voltar do celular: volta de tela em vez de sair da página.
+function aoVoltar() {
+  if (!usuario) return;
+  const id = 'tela-' + (location.hash.replace('#', '') || 'nova');
+  if (id === 'tela-conferir' && !pronto) {
+    mostrarTela('tela-nova', true);
+    return;
+  }
+  mensagem('');
+  mostrarTela(id, true);
 }
 
 function atualizarAvisos() {
-  const n = fila().length;
+  const n = minhaFila().length;
   $('qtd-fila').textContent = String(n);
   $('aviso-fila').hidden = n === 0;
   $('aviso-offline').hidden = navigator.onLine;
 }
 
+function destacar(idBloco) {
+  for (const e of document.querySelectorAll('.com-erro')) e.classList.remove('com-erro');
+  const bloco = idBloco && $(idBloco);
+  if (bloco) {
+    bloco.classList.add('com-erro');
+    const campo = bloco.querySelector('input:not([type=checkbox]), select, textarea');
+    if (campo && !campo.closest('[hidden]')) {
+      try { campo.focus({ preventScroll: true }); } catch (e) { campo.focus(); }
+    }
+    bloco.scrollIntoView({ block: 'center' });
+  }
+}
+
+class ErroFormulario extends Error {
+  constructor(texto, bloco) {
+    super(texto);
+    this.bloco = bloco;
+  }
+}
+
 // ---------------- Entrar ----------------
 
-async function mostrarEntrar() {
-  mostrarTela('tela-entrar');
+async function mostrarEntrar(texto) {
+  usuario = null;
+  mostrarTela('tela-entrar', true);
   $('form-pin').hidden = true;
+  $('tentar-de-novo').hidden = true;
+  $('nome-usuario').hidden = true;
   const lista = $('lista-pessoas');
   lista.replaceChildren();
   lista.hidden = false;
+  if (texto) mensagem(texto, 'erro');
   let r;
   try { r = await api('GET', '/api/pessoas'); } catch (e) {
     mensagem('Sem sinal para entrar. Tente de novo perto da sede.', 'erro');
+    $('tentar-de-novo').hidden = false;
     return;
   }
   for (const p of r.corpo || []) {
@@ -95,6 +178,7 @@ async function mostrarEntrar() {
 
 function escolherPessoa(p) {
   pessoaEscolhida = p;
+  mensagem('');
   $('pessoa-escolhida').textContent = p.nome;
   $('lista-pessoas').hidden = true;
   $('form-pin').hidden = false;
@@ -104,12 +188,19 @@ function escolherPessoa(p) {
 
 async function entrar(evento) {
   evento.preventDefault();
+  if (entrando) return;
+  const pin = $('pin').value.trim();
+  if (!/^[0-9]{6}$/.test(pin)) {
+    mensagem('O PIN tem 6 números. Confira e digite de novo.', 'erro');
+    $('pin').focus();
+    return;
+  }
+  entrando = true;
+  $('botao-entrar').disabled = true;
   try {
-    const r = await api('POST', '/api/entrar', {
-      usuarioId: pessoaEscolhida.id,
-      segredo: $('pin').value,
-    });
+    const r = await api('POST', '/api/entrar', { usuarioId: pessoaEscolhida.id, segredo: pin });
     if (r.status !== 200) {
+      $('pin').value = '';
       mensagem((r.corpo && r.corpo.erro) || 'Não deu para entrar.', 'erro');
       return;
     }
@@ -118,107 +209,387 @@ async function entrar(evento) {
     await iniciarLogado(r.corpo);
   } catch (e) {
     mensagem('Sem sinal para entrar. Tente de novo perto da sede.', 'erro');
+  } finally {
+    entrando = false;
+    $('botao-entrar').disabled = false;
   }
 }
 
 async function sair() {
-  if (fila().length && !confirmarSaida()) return;
+  if (minhaFila().length) {
+    mensagem('Ainda há lançamentos guardados no celular. Envie antes de sair.', 'erro');
+    return;
+  }
   try { await api('POST', '/api/sair', {}); } catch (e) { /* sem sinal */ }
   localStorage.removeItem(CHAVE_USUARIO);
-  $('nome-usuario').hidden = true;
   mostrarEntrar();
 }
 
-function confirmarSaida() {
-  mensagem('Ainda há lançamentos guardados no celular. Envie antes de sair.', 'erro');
-  return false;
-}
-
-// ---------------- Cadastro e formulário ----------------
+// ---------------- Listas do cadastro ----------------
 
 async function carregarCadastro() {
   try {
     const r = await api('GET', '/api/cadastro');
-    if (r.status === 200) {
+    if (r.status === 200 && r.corpo) {
       cadastro = r.corpo;
       gravarLocal(CHAVE_CADASTRO, cadastro);
     }
   } catch (e) { /* sem sinal: usa o guardado */ }
 }
 
-function opcoes(select, itens, vazio) {
-  select.replaceChildren();
-  if (vazio) {
-    const o = document.createElement('option');
-    o.value = '';
-    o.textContent = vazio;
-    select.appendChild(o);
-  }
-  for (const i of itens) {
-    const o = document.createElement('option');
-    o.value = String(i.id);
-    o.textContent = i.nome;
-    select.appendChild(o);
-  }
+function lista(nome) {
+  return (cadastro && Array.isArray(cadastro[nome])) ? cadastro[nome] : [];
+}
+
+function acharPorId(nome, id) {
+  return lista(nome).find((x) => String(x.id) === String(id)) || null;
+}
+
+function nomeDe(nome, id) {
+  const achado = acharPorId(nome, id);
+  return achado ? achado.nome : '(não está mais na lista)';
+}
+
+function opcao(select, valor, texto) {
+  const o = document.createElement('option');
+  o.value = valor;
+  o.textContent = texto;
+  select.appendChild(o);
 }
 
 function hoje() {
   const d = new Date();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const dia = String(d.getDate()).padStart(2, '0');
-  return d.getFullYear() + '-' + m + '-' + dia;
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
 }
 
-function montarFormulario() {
+function formatarNumero(n, casas) {
+  return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: casas ?? 2 });
+}
+
+// Aceita "1,5", "1.5", "1.000,5" e " 2 ". Devolve null se vazio e NaN se
+// não for número.
+function numero(texto) {
+  let t = String(texto ?? '').trim().replace(/\s/g, '');
+  if (t === '') return null;
+  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.');
+  else t = t.replace(',', '.');
+  if (!/^[0-9]*\.?[0-9]+$|^[0-9]+\.$/.test(t)) return NaN;
+  return Number(t);
+}
+
+// ---------------- Rascunho (o que está sendo anotado) ----------------
+
+function estadoVazio() {
+  return {
+    usuarioId: usuario ? usuario.id : null,
+    data: hoje(),
+    area: '', areaOutro: '',
+    talhoes: [], talhaoOutroMarcado: false, talhaoOutro: '',
+    operacao: '', operacaoOutro: '',
+    aplicadores: [], aplicadorOutroMarcado: false, aplicadorOutro: '',
+    pessoas: usuario ? [usuario.id] : [], pessoaOutroMarcado: false, pessoaOutro: '',
+    produtos: [{ insumo: '', nome: '', qtd: '', unidade: '' }],
+    tanques: '', choveu: 'nao', horas: '', observacao: '',
+  };
+}
+
+function salvarRascunho() {
+  if (estado) gravarLocal(CHAVE_RASCUNHO, estado);
+}
+
+function rascunhoTemConteudo(e) {
+  if (!e) return false;
+  return Boolean(e.area || e.talhoes.length || e.operacao || e.aplicadores.length ||
+    e.produtos.some((p) => p.insumo || p.qtd) || e.tanques || e.observacao);
+}
+
+function montarFormulario(novo) {
   if (!cadastro) {
     mensagem('Abra esta tela uma vez com sinal para baixar as listas.', 'erro');
+    cadastro = { areas: [], talhoes: [], operacoes: [], aplicadores: [], insumos: [], trabalhadores: [], unidades: ['L', 'mL', 'kg', 'g'] };
+  }
+  const guardado = novo ? null : lerLocal(CHAVE_RASCUNHO, null);
+  estado = (guardado && guardado.usuarioId === usuario.id && Array.isArray(guardado.produtos))
+    ? Object.assign(estadoVazio(), guardado)
+    : estadoVazio();
+  if (!estado.produtos.length) estado.produtos.push({ insumo: '', nome: '', qtd: '', unidade: '' });
+  if (!estado.pessoas.includes(usuario.id)) estado.pessoas.unshift(usuario.id);
+  $('aviso-rascunho').hidden = !rascunhoTemConteudo(guardado && guardado.usuarioId === usuario.id ? guardado : null);
+  for (const e of document.querySelectorAll('.com-erro')) e.classList.remove('com-erro');
+
+  $('data').value = estado.data;
+  $('data').max = hoje();
+  $('data').min = '2000-01-01';
+  montarAreas();
+  montarOperacoes();
+  montarMarcar('lista-aplicadores', lista('aplicadores'), 'aplicadores',
+    'aplicadorOutroMarcado', 'campo-aplicador-outro', 'aplicador-outro', 'aplicadorOutro',
+    'Outro equipamento (não está na lista)', descreverAplicador);
+  montarPessoas();
+  desenharProdutos();
+  $('tanques').value = estado.tanques;
+  $('choveu').value = estado.choveu === 'sim' ? 'sim' : 'nao';
+  $('horas-chuva').value = estado.horas;
+  $('campo-horas').hidden = estado.choveu !== 'sim';
+  $('observacao').value = estado.observacao;
+}
+
+function descreverAplicador(a) {
+  const extras = [];
+  if (a.capacidadeLitros != null) extras.push(formatarNumero(a.capacidadeLitros, 1) + ' L');
+  if (a.capacidadeKg != null) extras.push(formatarNumero(a.capacidadeKg, 1) + ' kg');
+  return a.nome + (extras.length ? ' (máx. ' + extras.join(' / ') + ')' : '');
+}
+
+// Área: escolhe a área e só os talhões dela aparecem.
+function montarAreas() {
+  const select = $('area');
+  select.replaceChildren();
+  const areas = lista('areas');
+  opcao(select, '', areas.length ? 'Escolha a área' : 'Nenhuma área na lista');
+  for (const a of areas) opcao(select, String(a.id), a.nome);
+  opcao(select, OUTRO, 'Outra área (não está na lista)');
+  if (estado.area && estado.area !== OUTRO && !acharPorId('areas', estado.area)) estado.area = '';
+  if (!estado.area && areas.length === 1) estado.area = String(areas[0].id);
+  select.value = estado.area;
+  $('area-outro').value = estado.areaOutro;
+  desenharTalhoes();
+}
+
+function talhoesDaArea() {
+  if (!estado.area || estado.area === OUTRO) return [];
+  return lista('talhoes').filter((t) => String(t.areaId) === String(estado.area));
+}
+
+function trocarArea() {
+  const nova = $('area').value;
+  if (nova === estado.area) return;
+  estado.area = nova;
+  // Talhões de outra área não valem mais: some com eles para não ir junto.
+  const daArea = new Set(talhoesDaArea().map((t) => t.id));
+  estado.talhoes = estado.talhoes.filter((id) => daArea.has(id));
+  if (nova === OUTRO) estado.talhaoOutroMarcado = true;
+  salvarRascunho();
+  desenharTalhoes();
+}
+
+function desenharTalhoes() {
+  const caixa = $('lista-talhoes');
+  caixa.replaceChildren();
+  const areaOutra = estado.area === OUTRO;
+  $('campo-area-outro').hidden = !areaOutra;
+  $('cabecalho-talhoes').hidden = !estado.area;
+  if (!estado.area) {
+    avisoVazio(caixa, 'Escolha a área acima para ver os talhões dela.');
+    $('campo-talhao-outro').hidden = true;
+    $('marcar-area').hidden = true;
+    atualizarResumoTalhoes();
     return;
   }
-  $('data').value = hoje();
-  $('data').max = hoje();
-  const talhoes = $('lista-talhoes');
-  talhoes.replaceChildren();
-  for (const t of cadastro.talhoes) {
-    const l = document.createElement('label');
-    l.className = 'marcar';
-    const c = document.createElement('input');
-    c.type = 'checkbox';
-    c.value = String(t.id);
-    c.name = 'talhao';
-    const s = document.createElement('span');
-    s.textContent = t.nome + ' (' + t.area + ', ' + t.hectares + ' ha)';
-    l.append(c, s);
-    talhoes.appendChild(l);
+  const visiveis = talhoesDaArea();
+  if (areaOutra) {
+    avisoVazio(caixa, 'Área fora da lista: escreva o nome do talhão abaixo.');
+  } else if (!visiveis.length) {
+    avisoVazio(caixa, 'Esta área ainda não tem talhão na lista. Use "Outro talhão".');
   }
-  opcoes($('operacao'), cadastro.operacoes, cadastro.operacoes.length > 1 ? 'Escolha' : null);
-  opcoes($('aplicador'), cadastro.aplicadores, cadastro.aplicadores.length > 1 ? 'Escolha' : null);
-  $('lista-produtos').replaceChildren();
-  adicionarProduto();
+  for (const t of visiveis) {
+    caixa.appendChild(caixaDeMarcar('talhao', t.id,
+      t.nome + ' (' + formatarNumero(t.hectares, 2) + ' ha)',
+      estado.talhoes.includes(t.id),
+      (marcado) => {
+        estado.talhoes = estado.talhoes.filter((x) => x !== t.id);
+        if (marcado) estado.talhoes.push(t.id);
+        salvarRascunho();
+        atualizarBotaoMarcarArea();
+        atualizarResumoTalhoes();
+      }));
+  }
+  if (areaOutra) {
+    estado.talhaoOutroMarcado = true;
+    $('campo-talhao-outro').hidden = false;
+  } else {
+    caixa.appendChild(caixaDeMarcar('talhao-outro', OUTRO, 'Outro talhão (não está na lista)',
+      estado.talhaoOutroMarcado, (marcado) => {
+        estado.talhaoOutroMarcado = marcado;
+        $('campo-talhao-outro').hidden = !marcado;
+        salvarRascunho();
+        if (marcado) $('talhao-outro').focus();
+      }, true));
+    $('campo-talhao-outro').hidden = !estado.talhaoOutroMarcado;
+  }
+  $('talhao-outro').value = estado.talhaoOutro;
+  atualizarBotaoMarcarArea();
+  atualizarResumoTalhoes();
+}
+
+function caixaDeMarcar(nome, valor, texto, marcado, aoMudar, ehOutro) {
+  const l = document.createElement('label');
+  l.className = 'marcar' + (ehOutro ? ' marcar--outro' : '');
+  const c = document.createElement('input');
+  c.type = 'checkbox';
+  c.name = nome;
+  c.value = String(valor);
+  c.checked = Boolean(marcado);
+  c.addEventListener('change', () => aoMudar(c.checked));
+  const s = document.createElement('span');
+  s.textContent = texto;
+  l.append(c, s);
+  return l;
+}
+
+function atualizarBotaoMarcarArea() {
+  const visiveis = talhoesDaArea();
+  const botao = $('marcar-area');
+  if (visiveis.length < 2) { botao.hidden = true; return; }
+  const todos = visiveis.every((t) => estado.talhoes.includes(t.id));
+  botao.textContent = todos ? 'Desmarcar todos' : 'Marcar todos';
+  botao.hidden = false;
+}
+
+function alternarMarcarArea() {
+  const visiveis = talhoesDaArea();
+  const todos = visiveis.every((t) => estado.talhoes.includes(t.id));
+  estado.talhoes = todos ? [] : visiveis.map((t) => t.id);
+  salvarRascunho();
+  desenharTalhoes();
+}
+
+function atualizarResumoTalhoes() {
+  const resumo = $('resumo-talhoes');
+  const marcados = talhoesDaArea().filter((t) => estado.talhoes.includes(t.id));
+  if (!marcados.length) { resumo.hidden = true; return; }
+  const ha = marcados.reduce((s, t) => s + Number(t.hectares || 0), 0);
+  resumo.textContent = marcados.length + ' talhão(ões) marcado(s), ' + formatarNumero(ha, 2) + ' ha no total';
+  resumo.hidden = false;
+}
+
+function avisoVazio(pai, texto) {
+  const p = document.createElement('p');
+  p.className = 'aviso-vazio';
+  p.textContent = texto;
+  pai.appendChild(p);
+}
+
+function montarOperacoes() {
+  const select = $('operacao');
+  select.replaceChildren();
+  const ops = lista('operacoes');
+  opcao(select, '', 'Escolha o trabalho');
+  for (const o of ops) opcao(select, String(o.id), o.nome);
+  opcao(select, OUTRO, 'Outro trabalho (não está na lista)');
+  if (estado.operacao && estado.operacao !== OUTRO && !acharPorId('operacoes', estado.operacao)) estado.operacao = '';
+  select.value = estado.operacao;
+  $('operacao-outro').value = estado.operacaoOutro;
+  $('campo-operacao-outro').hidden = estado.operacao !== OUTRO;
+}
+
+// Lista de marcar com "Outro" no fim (equipamentos e pessoas).
+function montarMarcar(idLista, itens, chave, chaveOutro, idCampoOutro, idEntradaOutro, chaveTexto, textoOutro, descrever) {
+  const caixa = $(idLista);
+  caixa.replaceChildren();
+  const validos = new Set(itens.map((i) => i.id));
+  estado[chave] = estado[chave].filter((id) => validos.has(id) || (usuario && id === usuario.id));
+  if (!itens.length) avisoVazio(caixa, 'Nada na lista ainda. Use "Outro".');
+  for (const i of itens) {
+    const ehVoce = chave === 'pessoas' && usuario && i.id === usuario.id;
+    const caixaItem = caixaDeMarcar(chave, i.id, ehVoce ? i.nome + ' (você)' : descrever(i),
+      estado[chave].includes(i.id), (marcado) => {
+        estado[chave] = estado[chave].filter((x) => x !== i.id);
+        if (marcado || ehVoce) estado[chave].push(i.id);
+        salvarRascunho();
+      });
+    if (ehVoce) {
+      const c = caixaItem.querySelector('input');
+      c.checked = true;
+      c.disabled = true;
+    }
+    caixa.appendChild(caixaItem);
+  }
+  caixa.appendChild(caixaDeMarcar(chave + '-outro', OUTRO, textoOutro, estado[chaveOutro], (marcado) => {
+    estado[chaveOutro] = marcado;
+    $(idCampoOutro).hidden = !marcado;
+    salvarRascunho();
+    if (marcado) $(idEntradaOutro).focus();
+  }, true));
+  $(idCampoOutro).hidden = !estado[chaveOutro];
+  $(idEntradaOutro).value = estado[chaveTexto];
+}
+
+function montarPessoas() {
+  const pessoas = lista('trabalhadores').slice();
+  if (usuario && !pessoas.some((p) => p.id === usuario.id)) pessoas.unshift({ id: usuario.id, nome: usuario.nome });
+  pessoas.sort((a, b) => (a.id === usuario.id ? -1 : b.id === usuario.id ? 1 : a.nome.localeCompare(b.nome)));
+  montarMarcar('lista-pessoas-aplicaram', pessoas, 'pessoas', 'pessoaOutroMarcado',
+    'campo-pessoa-outro', 'pessoa-outro', 'pessoaOutro', 'Outra pessoa (não está na lista)',
+    (p) => p.nome);
+}
+
+function desenharProdutos() {
+  const caixa = $('lista-produtos');
+  caixa.replaceChildren();
+  estado.produtos.forEach((p, indice) => caixa.appendChild(linhaProduto(p, indice)));
+}
+
+function linhaProduto(p, indice) {
+  const no = $('modelo-produto').content.firstElementChild.cloneNode(true);
+  no.dataset.indice = String(indice);
+  const insumo = no.querySelector('.produto__insumo');
+  opcao(insumo, '', 'Escolha o produto');
+  for (const i of lista('insumos')) opcao(insumo, String(i.id), i.nome);
+  opcao(insumo, OUTRO, 'Outro produto (não está na lista)');
+  if (p.insumo && p.insumo !== OUTRO && !acharPorId('insumos', p.insumo)) p.insumo = '';
+  insumo.value = p.insumo;
+  const caixaOutro = no.querySelector('.produto__outro');
+  caixaOutro.hidden = p.insumo !== OUTRO;
+  const nome = no.querySelector('.produto__nome-outro');
+  nome.value = p.nome;
+  const qtd = no.querySelector('.produto__qtd');
+  qtd.value = p.qtd;
+  const unidade = no.querySelector('.produto__unidade');
+  for (const u of (cadastro.unidades || ['L', 'mL', 'kg', 'g'])) opcao(unidade, u, u);
+  if (!p.unidade) p.unidade = unidade.options[0] ? unidade.options[0].value : 'L';
+  unidade.value = p.unidade;
+
+  insumo.addEventListener('change', () => {
+    p.insumo = insumo.value;
+    caixaOutro.hidden = p.insumo !== OUTRO;
+    if (p.insumo === OUTRO) nome.focus();
+    salvarRascunho();
+  });
+  nome.addEventListener('input', () => { p.nome = nome.value; salvarRascunho(); });
+  qtd.addEventListener('input', () => { p.qtd = qtd.value; salvarRascunho(); });
+  unidade.addEventListener('change', () => { p.unidade = unidade.value; salvarRascunho(); });
+  no.querySelector('.produto__remover').addEventListener('click', () => {
+    if (estado.produtos.length <= 1) return;
+    estado.produtos.splice(estado.produtos.indexOf(p), 1);
+    salvarRascunho();
+    desenharProdutos();
+  });
+  return no;
 }
 
 function adicionarProduto() {
-  const no = $('modelo-produto').content.firstElementChild.cloneNode(true);
-  const insumo = no.querySelector('.produto__insumo');
-  opcoes(insumo, cadastro.insumos, 'Escolha o produto');
-  const outro = document.createElement('option');
-  outro.value = 'outro';
-  outro.textContent = 'Outro (não está na lista)';
-  insumo.appendChild(outro);
-  insumo.addEventListener('change', () => {
-    no.querySelector('.produto__outro').hidden = insumo.value !== 'outro';
-  });
-  const unidade = no.querySelector('.produto__unidade');
-  for (const u of cadastro.unidades) {
-    const o = document.createElement('option');
-    o.value = u;
-    o.textContent = u;
-    unidade.appendChild(o);
+  if (estado.produtos.length >= 20) {
+    mensagem('No máximo 20 produtos por aplicação.', 'erro');
+    return;
   }
-  no.querySelector('.produto__remover').addEventListener('click', () => {
-    if ($('lista-produtos').children.length > 1) no.remove();
-  });
-  $('lista-produtos').appendChild(no);
+  estado.produtos.push({ insumo: '', nome: '', qtd: '', unidade: '' });
+  salvarRascunho();
+  desenharProdutos();
+  const ultimo = $('lista-produtos').lastElementChild;
+  if (ultimo) ultimo.querySelector('select').focus();
 }
+
+// Campos simples: cada digitação vai para o rascunho.
+function ligarCampo(id, chave, evento) {
+  $(id).addEventListener(evento || 'input', () => {
+    estado[chave] = $(id).value;
+    salvarRascunho();
+  });
+}
+
+// ---------------- Conferir e montar o envio ----------------
 
 function codigoNovo() {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -227,131 +598,279 @@ function codigoNovo() {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-function numero(texto) {
-  const t = String(texto || '').trim().replace(',', '.');
-  return t === '' ? null : Number(t);
+function textoOutro(texto, rotulo, bloco) {
+  const t = String(texto || '').trim();
+  if (!t) throw new ErroFormulario('Escreva ' + rotulo + ' (você marcou "Outro").', bloco);
+  if (t.length > 120) throw new ErroFormulario('Escreva ' + rotulo + ' com até 120 letras.', bloco);
+  return t;
 }
 
-function lerFormulario() {
-  const talhaoIds = Array.from(
-    document.querySelectorAll('input[name=talhao]:checked'),
-    (c) => Number(c.value),
-  );
-  if (!talhaoIds.length) throw new Error('Marque pelo menos um talhão.');
-  if (!$('operacao').value) throw new Error('Escolha o trabalho.');
-  if (!$('aplicador').value) throw new Error('Escolha o equipamento.');
-  const itens = [];
-  for (const p of document.querySelectorAll('#lista-produtos .produto')) {
-    const escolha = p.querySelector('.produto__insumo').value;
-    const qtd = numero(p.querySelector('.produto__qtd').value);
-    if (!escolha) throw new Error('Escolha o produto.');
-    if (!(qtd > 0)) throw new Error('Diga quanto gastou de cada produto.');
-    const item = { quantidade: qtd, unidade: p.querySelector('.produto__unidade').value };
-    if (escolha === 'outro') {
-      const nome = p.querySelector('.produto__nome-outro').value.trim();
-      if (!nome) throw new Error('Escreva o nome do produto.');
-      item.produtoOutro = nome;
-    } else {
-      item.insumoId = Number(escolha);
+// Lê o rascunho e devolve o lançamento pronto para enviar, ou lança
+// ErroFormulario dizendo o que falta e onde.
+function montarLancamento() {
+  const e = estado;
+  const d = { usuarioId: usuario.id };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.data || '')) throw new ErroFormulario('Escolha o dia da aplicação.', 'bloco-data');
+  if (e.data > hoje()) throw new ErroFormulario('O dia da aplicação não pode ser depois de hoje.', 'bloco-data');
+  if (e.data < '2000-01-01') throw new ErroFormulario('Confira o ano do dia da aplicação.', 'bloco-data');
+  d.data = e.data;
+
+  if (!e.area) throw new ErroFormulario('Escolha a área onde aplicou.', 'bloco-onde');
+  if (e.area === OUTRO) {
+    d.areaOutro = textoOutro(e.areaOutro, 'o nome da área', 'bloco-onde');
+    d.talhaoIds = [];
+    d.talhaoOutro = textoOutro(e.talhaoOutro, 'o nome do talhão', 'bloco-onde');
+  } else {
+    d.areaId = Number(e.area);
+    const daArea = new Set(talhoesDaArea().map((t) => t.id));
+    d.talhaoIds = e.talhoes.filter((id) => daArea.has(id));
+    if (e.talhaoOutroMarcado) d.talhaoOutro = textoOutro(e.talhaoOutro, 'o nome do talhão', 'bloco-onde');
+    if (!d.talhaoIds.length && !d.talhaoOutro) {
+      throw new ErroFormulario('Marque pelo menos um talhão (ou "Outro talhão").', 'bloco-onde');
     }
-    itens.push(item);
   }
-  const choveu = $('choveu').value === 'sim';
-  return {
-    codigo: codigoNovo(),
-    data: $('data').value,
-    operacaoId: Number($('operacao').value),
-    aplicadorId: Number($('aplicador').value),
-    talhaoIds: talhaoIds,
-    itens: itens,
-    tanques: numero($('tanques').value),
-    horasAteChuva: choveu ? (numero($('horas-chuva').value) ?? 0) : null,
-    observacao: $('observacao').value.trim() || null,
-    guardadoEm: new Date().toISOString(),
-  };
+
+  if (!e.operacao) throw new ErroFormulario('Escolha o trabalho feito.', 'bloco-trabalho');
+  if (e.operacao === OUTRO) d.operacaoOutro = textoOutro(e.operacaoOutro, 'qual foi o trabalho', 'bloco-trabalho');
+  else d.operacaoId = Number(e.operacao);
+
+  d.aplicadorIds = e.aplicadores.filter((id) => acharPorId('aplicadores', id));
+  if (e.aplicadorOutroMarcado) d.aplicadorOutro = textoOutro(e.aplicadorOutro, 'qual equipamento', 'bloco-equipamentos');
+  if (!d.aplicadorIds.length && !d.aplicadorOutro) {
+    throw new ErroFormulario('Marque pelo menos um equipamento (ou "Outro equipamento").', 'bloco-equipamentos');
+  }
+
+  d.trabalhadorIds = Array.from(new Set([usuario.id, ...e.pessoas]));
+  if (e.pessoaOutroMarcado) d.trabalhadorOutro = textoOutro(e.pessoaOutro, 'o nome de quem mais aplicou', 'bloco-pessoas');
+
+  d.itens = [];
+  const vistos = new Set();
+  e.produtos.forEach((p, i) => {
+    const n = e.produtos.length > 1 ? ' (produto ' + (i + 1) + ')' : '';
+    if (!p.insumo) throw new ErroFormulario('Escolha o produto' + n + '.', 'bloco-produtos');
+    const qtd = numero(p.qtd);
+    if (qtd === null) throw new ErroFormulario('Diga quanto gastou' + n + '.', 'bloco-produtos');
+    if (Number.isNaN(qtd)) throw new ErroFormulario('"' + p.qtd + '" não é um número' + n + '. Use só números e vírgula, ex.: 1,5', 'bloco-produtos');
+    if (!(qtd > 0)) throw new ErroFormulario('A quantidade gasta precisa ser maior que zero' + n + '.', 'bloco-produtos');
+    if (qtd > LIMITE_QTD) throw new ErroFormulario('Quantidade grande demais' + n + '. Confira.', 'bloco-produtos');
+    const item = { quantidade: qtd, unidade: p.unidade || 'L' };
+    let chave;
+    if (p.insumo === OUTRO) {
+      const nome = String(p.nome || '').trim();
+      if (!nome) throw new ErroFormulario('Escreva o nome do produto' + n + ' (você marcou "Outro").', 'bloco-produtos');
+      if (nome.length > 80) throw new ErroFormulario('Nome do produto com até 80 letras' + n + '.', 'bloco-produtos');
+      item.produtoOutro = nome;
+      chave = 'outro:' + nome.toLowerCase();
+    } else {
+      item.insumoId = Number(p.insumo);
+      chave = 'id:' + p.insumo;
+    }
+    if (vistos.has(chave)) {
+      throw new ErroFormulario('O mesmo produto está duas vezes. Some as quantidades numa linha só.', 'bloco-produtos');
+    }
+    vistos.add(chave);
+    d.itens.push(item);
+  });
+
+  const tanques = numero(e.tanques);
+  if (tanques !== null) {
+    if (Number.isNaN(tanques) || !(tanques > 0)) throw new ErroFormulario('Bombas ou tanques: use um número maior que zero, ou deixe em branco.', 'bloco-tanques');
+    if (tanques > 999999) throw new ErroFormulario('Número de tanques grande demais. Confira.', 'bloco-tanques');
+    d.tanques = tanques;
+  }
+  if (e.choveu === 'sim') {
+    const horas = numero(e.horas);
+    if (horas !== null && (Number.isNaN(horas) || horas < 0 || horas > 9999)) {
+      throw new ErroFormulario('Horas até a chuva: use um número, ex.: 2,5', 'campo-horas');
+    }
+    d.horasAteChuva = horas ?? 0;
+  }
+  const obs = String(e.observacao || '').trim();
+  if (obs) d.observacao = obs.slice(0, 255);
+  return d;
 }
 
-function guardar(evento) {
+// Avisos que não impedem o envio, só pedem atenção.
+function avisosDoLancamento(d) {
+  const avisos = [];
+  const dias = (new Date(hoje()) - new Date(d.data)) / 86400000;
+  if (dias > 30) avisos.push('O dia da aplicação é de mais de um mês atrás. Está certo?');
+  const ha = d.talhaoIds.reduce((s, id) => s + Number((acharPorId('talhoes', id) || {}).hectares || 0), 0);
+  if (ha > 0) {
+    for (const i of d.itens) {
+      const base = (i.unidade === 'mL' || i.unidade === 'g') ? i.quantidade / 1000 : i.quantidade;
+      const porHa = base / ha;
+      if (porHa > 50) {
+        avisos.push('Deu ' + formatarNumero(porHa, 1) + ' ' + ((i.unidade === 'L' || i.unidade === 'mL') ? 'L' : 'kg') +
+          ' por hectare de ' + nomeProduto(i) + '. Parece muito: confira a vírgula e a medida (L, mL, kg, g).');
+      }
+    }
+  }
+  if (d.tanques && d.tanques > 500) avisos.push('Mais de 500 tanques? Confira o número.');
+  const foraDaLista = [d.areaOutro, d.talhaoOutro, d.operacaoOutro, d.aplicadorOutro]
+    .concat(d.itens.map((i) => i.produtoOutro)).filter(Boolean);
+  if (foraDaLista.length) {
+    avisos.push('Vai como "Outro" (o administrador confere): ' + foraDaLista.join(', ') + '.');
+  }
+  return avisos;
+}
+
+function nomeProduto(i) {
+  return i.insumoId ? nomeDe('insumos', i.insumoId) : i.produtoOutro + ' (outro)';
+}
+
+function linhaResumo(dl, rotulo, valor) {
+  const dt = document.createElement('dt');
+  dt.textContent = rotulo;
+  const dd = document.createElement('dd');
+  dd.textContent = valor;
+  dl.append(dt, dd);
+}
+
+function descreverLancamento(d) {
+  const linhas = [];
+  linhas.push(['Dia', d.data.split('-').reverse().join('/')]);
+  linhas.push(['Área', d.areaId ? nomeDe('areas', d.areaId) : d.areaOutro + ' (outra)']);
+  const talhoes = (d.talhaoIds || []).map((id) => nomeDe('talhoes', id));
+  if (d.talhaoOutro) talhoes.push(d.talhaoOutro + ' (outro)');
+  linhas.push(['Talhões', talhoes.join(', ')]);
+  linhas.push(['Trabalho', d.operacaoId ? nomeDe('operacoes', d.operacaoId) : d.operacaoOutro + ' (outro)']);
+  const equip = (d.aplicadorIds || []).map((id) => nomeDe('aplicadores', id));
+  if (d.aplicadorOutro) equip.push(d.aplicadorOutro + ' (outro)');
+  linhas.push(['Equipamentos', equip.join(' + ')]);
+  const pessoas = (d.trabalhadorIds || []).map((id) =>
+    (usuario && id === usuario.id) ? usuario.nome : nomeDe('trabalhadores', id));
+  if (d.trabalhadorOutro) pessoas.push(d.trabalhadorOutro);
+  linhas.push(['Quem aplicou', pessoas.join(', ')]);
+  linhas.push(['Produtos', d.itens.map((i) => nomeProduto(i) + ': ' +
+    formatarNumero(i.quantidade, 3) + ' ' + i.unidade).join('; ')]);
+  if (d.tanques != null) linhas.push(['Tanques', formatarNumero(d.tanques, 2)]);
+  linhas.push(['Chuva', d.horasAteChuva == null ? 'Não choveu' : 'Choveu ' + formatarNumero(d.horasAteChuva, 1) + ' h depois']);
+  if (d.observacao) linhas.push(['Observação', d.observacao]);
+  return linhas;
+}
+
+function conferir(evento) {
   evento.preventDefault();
-  let dados;
-  try { dados = lerFormulario(); } catch (e) {
+  let d;
+  try { d = montarLancamento(); } catch (e) {
     mensagem(e.message, 'erro');
+    destacar(e.bloco);
     return;
   }
+  mensagem('');
+  destacar(null);
+  d.codigo = codigoNovo();
+  pronto = d;
+  const dl = $('resumo-conferir');
+  dl.replaceChildren();
+  for (const [rotulo, valor] of descreverLancamento(d)) linhaResumo(dl, rotulo, valor);
+  const caixa = $('avisos-conferir');
+  caixa.replaceChildren();
+  for (const a of avisosDoLancamento(d)) {
+    const li = document.createElement('li');
+    li.textContent = a;
+    caixa.appendChild(li);
+  }
+  caixa.hidden = !caixa.children.length;
+  $('confirmar-envio').disabled = false;
+  mostrarTela('tela-conferir');
+}
+
+function confirmarEnvio() {
+  const d = pronto;
+  if (!d) { mostrarTela('tela-nova'); return; }
+  pronto = null;
+  $('confirmar-envio').disabled = true; // toque duplo não manda duas vezes
   const f = fila();
-  f.push(dados);
-  gravarLocal(CHAVE_FILA, f);
-  $('form-aplicacao').reset();
-  montarFormulario();
-  mensagem('Anotado! Enviando...', 'ok');
+  if (!f.some((x) => x.codigo === d.codigo)) {
+    d.guardadoEm = new Date().toISOString();
+    f.push(d);
+    if (!gravarLocal(CHAVE_FILA, f)) { $('confirmar-envio').disabled = false; pronto = d; return; }
+  }
+  localStorage.removeItem(CHAVE_RASCUNHO);
+  montarFormulario(true);
+  history.replaceState({ tela: 'tela-nova' }, '', '#nova');
+  mostrarTela('tela-nova', true);
+  mensagem(navigator.onLine ? 'Anotado! Enviando...' : 'Anotado e guardado no celular. Vai sozinho quando tiver sinal.', 'ok');
   atualizarAvisos();
   enviarFila();
+}
+
+function voltarCorrigir() {
+  pronto = null;
+  history.back();
+  setTimeout(() => { if ($('tela-conferir').hidden === false) mostrarTela('tela-nova'); }, 300);
+}
+
+function limparRascunho() {
+  localStorage.removeItem(CHAVE_RASCUNHO);
+  montarFormulario(true);
+  mensagem('Formulário limpo.', 'ok');
 }
 
 // ---------------- Envio ----------------
 
 async function enviarFila() {
-  if (enviando) return;
+  if (enviando || !usuario) return;
   enviando = true;
   let enviados = 0;
   try {
-    for (const item of fila()) {
+    for (const item of minhaFila()) {
       if (item.erro) continue;
       let r;
       try {
-        const { guardadoEm, erro, ...dados } = item;
+        const { guardadoEm, erro, usuarioId, ...dados } = item;
         r = await api('POST', '/api/lancamentos', dados);
       } catch (e) {
-        break; // sem sinal: tenta de novo depois
+        break; // sem sinal ou demorou demais: tenta de novo depois
       }
       if (r.status === 200) {
+        // Se o sinal caiu depois de chegar, o reenvio volta 200 com o
+        // mesmo código e não duplica.
         gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
         enviados++;
       } else if (r.status === 401) {
-        mensagem('Entre de novo para enviar o que está guardado.', 'erro');
-        mostrarEntrar();
+        await mostrarEntrar('Entre de novo para enviar o que está guardado.');
         break;
-      } else if (r.status === 400) {
+      } else if (r.status === 400 || r.status === 409 || r.status === 415) {
         const f = fila();
         const achado = f.find((x) => x.codigo === item.codigo);
         if (achado) achado.erro = (r.corpo && r.corpo.erro) || 'Recusado pelo servidor';
         gravarLocal(CHAVE_FILA, f);
       } else {
-        break;
+        break; // servidor com problema: tenta de novo depois
       }
     }
   } finally {
     enviando = false;
     atualizarAvisos();
   }
-  if (enviados) mensagem(enviados + ' lançamento(s) enviado(s) para aprovação.', 'ok');
+  if (enviados) {
+    mensagem(enviados + ' lançamento(s) enviado(s) para aprovação.', 'ok');
+    carregarCadastro();
+  }
+  if (!$('tela-meus').hidden) desenharMeus();
 }
 
 // ---------------- Meus lançamentos ----------------
 
-function nomeDe(lista, id) {
-  const achado = (lista || []).find((x) => x.id === id);
-  return achado ? achado.nome : '#' + id;
-}
-
-function descrever(l) {
-  const c = cadastro || {};
-  const talhoes = l.talhaoIds.map((id) => nomeDe(c.talhoes, id)).join(', ');
-  const produtos = l.itens.map((i) =>
-    (i.insumoId ? nomeDe(c.insumos, i.insumoId) : i.produtoOutro) +
-    ' ' + String(i.quantidade).replace('.', ',') + ' ' + i.unidade).join('; ');
-  return l.data.split('-').reverse().join('/') + ' - ' + talhoes + ' - ' + produtos;
-}
-
 const TEXTO_SITUACAO = {
   guardado: 'Guardado no celular, falta enviar',
-  erro: 'Não foi aceito',
+  erro: 'Não foi aceito: abra para corrigir',
+  outro: 'De outra pessoa',
   pendente: 'Esperando aprovação',
   aprovado: 'Aprovado',
   recusado: 'Recusado',
 };
 
-function itemLista(l, situacao, detalhe, aoDescartar) {
+function textoCurto(l) {
+  const linhas = descreverLancamento(l);
+  const pega = (r) => (linhas.find((x) => x[0] === r) || [])[1] || '';
+  return pega('Dia') + ' - ' + pega('Talhões') + ' - ' + pega('Produtos');
+}
+
+function itemLista(l, situacao, detalhe, acoes) {
   const li = document.createElement('li');
   li.className = 'lancamento lancamento--' + situacao;
   const s = document.createElement('strong');
@@ -359,7 +878,7 @@ function itemLista(l, situacao, detalhe, aoDescartar) {
   s.textContent = TEXTO_SITUACAO[situacao];
   const p = document.createElement('p');
   p.className = 'lancamento__texto';
-  p.textContent = descrever(l);
+  try { p.textContent = textoCurto(l); } catch (e) { p.textContent = 'Lançamento ' + (l.data || ''); }
   li.append(s, p);
   if (detalhe) {
     const d = document.createElement('p');
@@ -367,74 +886,166 @@ function itemLista(l, situacao, detalhe, aoDescartar) {
     d.textContent = detalhe;
     li.appendChild(d);
   }
-  if (aoDescartar) {
+  for (const [texto, classe, acao] of acoes || []) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'botao botao--perigo';
-    b.textContent = 'Descartar';
-    b.addEventListener('click', aoDescartar);
+    b.className = 'botao ' + classe;
+    b.textContent = texto;
+    b.addEventListener('click', () => acao(b));
     li.appendChild(b);
   }
   return li;
 }
 
+// Coloca de volta no formulário um lançamento que não foi aceito.
+function abrirParaCorrigir(item) {
+  const e = estadoVazio();
+  e.data = item.data || hoje();
+  e.area = item.areaOutro ? OUTRO : (item.areaId ? String(item.areaId) : '');
+  e.areaOutro = item.areaOutro || '';
+  e.talhoes = item.talhaoIds || [];
+  e.talhaoOutroMarcado = Boolean(item.talhaoOutro);
+  e.talhaoOutro = item.talhaoOutro || '';
+  e.operacao = item.operacaoOutro ? OUTRO : (item.operacaoId ? String(item.operacaoId) : '');
+  e.operacaoOutro = item.operacaoOutro || '';
+  e.aplicadores = item.aplicadorIds || [];
+  e.aplicadorOutroMarcado = Boolean(item.aplicadorOutro);
+  e.aplicadorOutro = item.aplicadorOutro || '';
+  e.pessoas = item.trabalhadorIds || [usuario.id];
+  e.pessoaOutroMarcado = Boolean(item.trabalhadorOutro);
+  e.pessoaOutro = item.trabalhadorOutro || '';
+  e.produtos = (item.itens || []).map((i) => ({
+    insumo: i.insumoId ? String(i.insumoId) : OUTRO,
+    nome: i.produtoOutro || '',
+    qtd: String(i.quantidade).replace('.', ','),
+    unidade: i.unidade,
+  }));
+  e.tanques = item.tanques == null ? '' : String(item.tanques).replace('.', ',');
+  e.choveu = item.horasAteChuva == null ? 'nao' : 'sim';
+  e.horas = item.horasAteChuva == null ? '' : String(item.horasAteChuva).replace('.', ',');
+  e.observacao = item.observacao || '';
+  gravarLocal(CHAVE_RASCUNHO, e);
+  gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
+  atualizarAvisos();
+  montarFormulario(false);
+  mostrarTela('tela-nova');
+  mensagem('Corrija o que o servidor apontou e confira de novo: ' + (item.erro || ''), 'erro');
+}
+
+function descartar(item, botao) {
+  if (confirmandoDescarte !== item.codigo) {
+    confirmandoDescarte = item.codigo;
+    botao.textContent = 'Toque de novo para jogar fora';
+    setTimeout(() => {
+      if (confirmandoDescarte === item.codigo) {
+        confirmandoDescarte = null;
+        botao.textContent = 'Descartar';
+      }
+    }, 4000);
+    return;
+  }
+  confirmandoDescarte = null;
+  gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
+  atualizarAvisos();
+  desenharMeus();
+}
+
+let desenhandoMeus = 0;
 async function desenharMeus() {
-  const lista = $('lista-meus');
-  lista.replaceChildren();
+  const vez = ++desenhandoMeus;
+  const caixa = $('lista-meus');
+  const itens = [];
   for (const item of fila()) {
-    lista.appendChild(item.erro
-      ? itemLista(item, 'erro', item.erro, () => {
-          gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
-          atualizarAvisos();
-          desenharMeus();
-        })
-      : itemLista(item, 'guardado'));
+    if (usuario && item.usuarioId != null && item.usuarioId !== usuario.id) {
+      itens.push(itemLista(item, 'outro', 'Guardado por outra pessoa neste celular. Ela precisa entrar para enviar.'));
+    } else if (item.erro) {
+      itens.push(itemLista(item, 'erro', item.erro, [
+        ['Abrir para corrigir', 'botao--principal', () => abrirParaCorrigir(item)],
+        ['Descartar', 'botao--perigo', (b) => descartar(item, b)],
+      ]));
+    } else {
+      itens.push(itemLista(item, 'guardado'));
+    }
   }
   try {
     const r = await api('GET', '/api/lancamentos/meus');
-    if (r.status !== 200) return;
-    for (const l of r.corpo) {
-      lista.appendChild(itemLista(l, l.situacao,
-        l.situacao === 'recusado' ? 'Motivo: ' + (l.motivoRecusa || '') : null));
+    if (r.status === 200 && Array.isArray(r.corpo)) {
+      for (const l of r.corpo) {
+        itens.push(itemLista(l, l.situacao,
+          l.situacao === 'recusado' ? 'Motivo: ' + (l.motivoRecusa || '') : null));
+      }
     }
   } catch (e) { /* sem sinal: mostra só o guardado */ }
-  if (!lista.children.length) {
+  if (vez !== desenhandoMeus) return; // outra chamada mais nova já desenhou
+  caixa.replaceChildren(...itens);
+  if (!itens.length) {
     const li = document.createElement('li');
     li.className = 'lancamento';
     li.textContent = 'Nada anotado ainda.';
-    lista.appendChild(li);
+    caixa.appendChild(li);
   }
 }
 
 // ---------------- Início ----------------
 
-async function iniciarLogado(usuario) {
-  $('nome-usuario').textContent = usuario.nome;
+async function iniciarLogado(u) {
+  usuario = u;
+  $('nome-usuario').textContent = u.nome;
   $('nome-usuario').hidden = false;
   await carregarCadastro();
-  montarFormulario();
-  mostrarTela('tela-nova');
+  montarFormulario(false);
+  const inicial = location.hash === '#meus' ? 'tela-meus' : 'tela-nova';
+  history.replaceState({ tela: inicial }, '', '#' + inicial.replace('tela-', ''));
+  mostrarTela(inicial, true);
+  atualizarAvisos();
   enviarFila();
 }
 
 async function iniciar() {
   $('form-pin').addEventListener('submit', entrar);
-  $('trocar-pessoa').addEventListener('click', mostrarEntrar);
-  $('form-aplicacao').addEventListener('submit', guardar);
-  $('mais-produto').addEventListener('click', adicionarProduto);
-  $('choveu').addEventListener('change', () => {
-    $('campo-horas').hidden = $('choveu').value !== 'sim';
+  $('trocar-pessoa').addEventListener('click', () => mostrarEntrar());
+  $('tentar-de-novo').addEventListener('click', () => { mensagem(''); iniciar2(); });
+  $('area').addEventListener('change', trocarArea);
+  $('marcar-area').addEventListener('click', alternarMarcarArea);
+  $('operacao').addEventListener('change', () => {
+    estado.operacao = $('operacao').value;
+    $('campo-operacao-outro').hidden = estado.operacao !== OUTRO;
+    if (estado.operacao === OUTRO) $('operacao-outro').focus();
+    salvarRascunho();
   });
+  ligarCampo('data', 'data', 'change');
+  ligarCampo('area-outro', 'areaOutro');
+  ligarCampo('talhao-outro', 'talhaoOutro');
+  ligarCampo('operacao-outro', 'operacaoOutro');
+  ligarCampo('aplicador-outro', 'aplicadorOutro');
+  ligarCampo('pessoa-outro', 'pessoaOutro');
+  ligarCampo('tanques', 'tanques');
+  ligarCampo('horas-chuva', 'horas');
+  ligarCampo('observacao', 'observacao');
+  $('choveu').addEventListener('change', () => {
+    estado.choveu = $('choveu').value;
+    $('campo-horas').hidden = estado.choveu !== 'sim';
+    salvarRascunho();
+  });
+  $('form-aplicacao').addEventListener('submit', conferir);
+  $('mais-produto').addEventListener('click', adicionarProduto);
+  $('confirmar-envio').addEventListener('click', confirmarEnvio);
+  $('voltar-corrigir').addEventListener('click', voltarCorrigir);
+  $('limpar-rascunho').addEventListener('click', limparRascunho);
   $('enviar-agora').addEventListener('click', enviarFila);
   $('sair').addEventListener('click', sair);
   for (const b of document.querySelectorAll('[data-tela]')) {
-    b.addEventListener('click', () => mostrarTela(b.dataset.tela));
+    b.addEventListener('click', () => { mensagem(''); mostrarTela(b.dataset.tela); });
   }
+  window.addEventListener('popstate', aoVoltar);
   window.addEventListener('online', () => { atualizarAvisos(); enviarFila(); });
   window.addEventListener('offline', atualizarAvisos);
   setInterval(enviarFila, 30000);
   atualizarAvisos();
+  await iniciar2();
+}
 
+async function iniciar2() {
   try {
     const r = await api('GET', '/api/eu');
     if (r.status === 200) {

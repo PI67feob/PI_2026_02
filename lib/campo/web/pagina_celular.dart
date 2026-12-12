@@ -3,104 +3,190 @@
 /// Só a estrutura: o visual está em `estilo_campo.dart` e o comportamento em
 /// `script_celular.dart`. Os `id` são usados pelo script; as `class` só pelo
 /// estilo, então dá para trocar classes e estilo sem quebrar nada.
+///
+/// Regras da fazenda que a tela segue:
+/// - a Área contém os Talhões: escolhe a área e só os talhões dela aparecem;
+/// - uma aplicação pode ter mais de um equipamento e mais de uma pessoa;
+/// - toda lista tem "Outro" com campo de texto, para o que ainda não foi
+///   cadastrado. O administrador vê marcado e resolve na aprovação.
 const paginaCelular = r'''<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anotar aplicação</title>
+<title>Anotar aplicação — Caderno de Campo</title>
 <link rel="stylesheet" href="campo.css">
 <script src="celular.js" defer></script>
 </head>
 <body class="campo">
 
 <header class="topo">
-  <h1 class="topo__titulo">Anotar aplicação</h1>
-  <p class="topo__usuario" id="nome-usuario" hidden></p>
-  <p class="aviso aviso--fila" id="aviso-fila" hidden>
-    <span id="qtd-fila">0</span> guardado(s) no celular, falta enviar
-    <button type="button" class="botao botao--secundario" id="enviar-agora">Enviar agora</button>
-  </p>
-  <p class="aviso aviso--offline" id="aviso-offline" hidden>Sem sinal. O que você anotar fica guardado no celular.</p>
+  <div class="topo__barra">
+    <div class="topo__marca">
+      <span class="topo__sistema">Caderno de Campo</span>
+      <h1 class="topo__titulo">Anotar aplicação</h1>
+    </div>
+    <p class="topo__usuario" id="nome-usuario" hidden></p>
+  </div>
+  <div class="aviso aviso--fila" id="aviso-fila" hidden>
+    <span class="aviso__texto"><strong id="qtd-fila">0</strong> guardado(s) no celular, falta enviar</span>
+    <button type="button" class="botao botao--secundario aviso__acao" id="enviar-agora">Enviar agora</button>
+  </div>
+  <div class="aviso aviso--offline" id="aviso-offline" hidden>
+    <span class="aviso__texto">Sem sinal. O que você anotar fica guardado no celular.</span>
+  </div>
 </header>
 
 <main class="conteudo">
-<p class="mensagem" id="mensagem" role="status" hidden></p>
+<p class="mensagem" id="mensagem" role="status" aria-live="polite" hidden></p>
 
 <!-- 1. Entrar -->
 <section class="tela" id="tela-entrar" hidden>
-  <h2 class="tela__titulo">Quem é você?</h2>
+  <div class="tela__cabecalho">
+    <h2 class="tela__titulo">Quem é você?</h2>
+    <p class="tela__subtitulo">Toque no seu nome para entrar com o PIN.</p>
+  </div>
   <div class="lista-botoes" id="lista-pessoas"></div>
-  <form class="formulario" id="form-pin" hidden>
+  <button type="button" class="botao botao--secundario" id="tentar-de-novo" hidden>Tentar de novo</button>
+  <form class="formulario painel-bloco" id="form-pin" hidden>
     <p class="formulario__ajuda">Olá, <strong id="pessoa-escolhida"></strong>. Digite seu PIN.</p>
     <label class="campo-form">
-      <span class="campo-form__rotulo">PIN</span>
-      <input class="campo-form__entrada" id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" required>
+      <span class="campo-form__rotulo">PIN (6 números)</span>
+      <input class="campo-form__entrada campo-form__entrada--mono" id="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" maxlength="6" required>
     </label>
-    <button type="submit" class="botao botao--principal">Entrar</button>
+    <button type="submit" class="botao botao--principal" id="botao-entrar">Entrar</button>
     <button type="button" class="botao botao--secundario" id="trocar-pessoa">Não sou eu</button>
   </form>
 </section>
 
 <!-- 2. Nova aplicação -->
 <section class="tela" id="tela-nova" hidden>
-  <h2 class="tela__titulo">Nova aplicação</h2>
-  <form class="formulario" id="form-aplicacao">
-    <label class="campo-form">
-      <span class="campo-form__rotulo">Dia</span>
-      <input class="campo-form__entrada" id="data" type="date" required>
-    </label>
+  <div class="tela__cabecalho">
+    <h2 class="tela__titulo">Nova aplicação</h2>
+    <p class="tela__subtitulo">Preencha o que foi feito na roça. Se algo não estiver na lista, escolha "Outro" e escreva.</p>
+  </div>
+  <p class="aviso-rascunho" id="aviso-rascunho" hidden>
+    Continuando o que você começou a anotar.
+    <button type="button" class="botao botao--secundario botao--compacto" id="limpar-rascunho">Começar do zero</button>
+  </p>
+  <form class="formulario" id="form-aplicacao" novalidate>
+    <div class="painel-bloco">
+      <label class="campo-form" id="bloco-data">
+        <span class="campo-form__rotulo">Dia da aplicação</span>
+        <input class="campo-form__entrada campo-form__entrada--mono" id="data" type="date" required>
+      </label>
+    </div>
 
-    <fieldset class="grupo">
-      <legend class="grupo__titulo">Talhão</legend>
+    <fieldset class="grupo" id="bloco-onde">
+      <legend class="grupo__titulo">1. Onde aplicou</legend>
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Área da fazenda</span>
+        <select class="campo-form__entrada" id="area"></select>
+      </label>
+      <label class="campo-form campo-outro" id="campo-area-outro" hidden>
+        <span class="campo-form__rotulo">Nome da área</span>
+        <input class="campo-form__entrada" id="area-outro" type="text" maxlength="120" placeholder="Escreva o nome da área">
+      </label>
+      <div class="talhoes-cabecalho" id="cabecalho-talhoes" hidden>
+        <span class="campo-form__rotulo">Talhões desta área (marque um ou mais)</span>
+        <button type="button" class="botao botao--secundario botao--compacto" id="marcar-area" hidden>Marcar todos</button>
+      </div>
       <div class="lista-marcar" id="lista-talhoes"></div>
+      <label class="campo-form campo-outro" id="campo-talhao-outro" hidden>
+        <span class="campo-form__rotulo">Nome do talhão</span>
+        <input class="campo-form__entrada" id="talhao-outro" type="text" maxlength="120" placeholder="Escreva o nome do talhão">
+      </label>
+      <p class="resumo-selecao" id="resumo-talhoes" hidden></p>
     </fieldset>
 
-    <label class="campo-form">
-      <span class="campo-form__rotulo">Trabalho</span>
-      <select class="campo-form__entrada" id="operacao" required></select>
-    </label>
+    <fieldset class="grupo" id="bloco-trabalho">
+      <legend class="grupo__titulo">2. Trabalho feito</legend>
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Trabalho</span>
+        <select class="campo-form__entrada" id="operacao"></select>
+      </label>
+      <label class="campo-form campo-outro" id="campo-operacao-outro" hidden>
+        <span class="campo-form__rotulo">Qual trabalho?</span>
+        <input class="campo-form__entrada" id="operacao-outro" type="text" maxlength="120" placeholder="Escreva o trabalho feito">
+      </label>
+    </fieldset>
 
-    <label class="campo-form">
-      <span class="campo-form__rotulo">Equipamento</span>
-      <select class="campo-form__entrada" id="aplicador" required></select>
-    </label>
+    <fieldset class="grupo" id="bloco-equipamentos">
+      <legend class="grupo__titulo">3. Equipamentos (aplicadores) usados</legend>
+      <span class="campo-form__rotulo">Marque um ou mais</span>
+      <div class="lista-marcar" id="lista-aplicadores"></div>
+      <label class="campo-form campo-outro" id="campo-aplicador-outro" hidden>
+        <span class="campo-form__rotulo">Qual equipamento?</span>
+        <input class="campo-form__entrada" id="aplicador-outro" type="text" maxlength="120" placeholder="Ex.: bomba emprestada do vizinho">
+      </label>
+    </fieldset>
+
+    <fieldset class="grupo" id="bloco-pessoas">
+      <legend class="grupo__titulo">4. Quem aplicou</legend>
+      <span class="campo-form__rotulo">Marque todos que trabalharam nesta aplicação</span>
+      <div class="lista-marcar" id="lista-pessoas-aplicaram"></div>
+      <label class="campo-form campo-outro" id="campo-pessoa-outro" hidden>
+        <span class="campo-form__rotulo">Nome de quem mais aplicou</span>
+        <input class="campo-form__entrada" id="pessoa-outro" type="text" maxlength="120" placeholder="Ex.: Zé da diária">
+      </label>
+    </fieldset>
+
+    <fieldset class="grupo" id="bloco-produtos">
+      <legend class="grupo__titulo">5. Produto e quanto gastou</legend>
+      <div id="lista-produtos"></div>
+      <button type="button" class="botao botao--secundario" id="mais-produto">+ Mais um produto</button>
+    </fieldset>
 
     <fieldset class="grupo">
-      <legend class="grupo__titulo">Produto e quanto gastou</legend>
-      <div id="lista-produtos"></div>
-      <button type="button" class="botao botao--secundario" id="mais-produto">+ outro produto</button>
+      <legend class="grupo__titulo">6. Mais detalhes (opcional)</legend>
+      <label class="campo-form" id="bloco-tanques">
+        <span class="campo-form__rotulo">Quantas bombas ou tanques</span>
+        <input class="campo-form__entrada campo-form__entrada--mono" id="tanques" type="text" inputmode="decimal" placeholder="Ex.: 2">
+      </label>
+
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Choveu depois de aplicar?</span>
+        <select class="campo-form__entrada" id="choveu">
+          <option value="nao">Não</option>
+          <option value="sim">Sim</option>
+        </select>
+      </label>
+
+      <label class="campo-form" id="campo-horas" hidden>
+        <span class="campo-form__rotulo">Quantas horas depois choveu?</span>
+        <input class="campo-form__entrada campo-form__entrada--mono" id="horas-chuva" type="text" inputmode="decimal" placeholder="Ex.: 2,5">
+      </label>
+
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Observação</span>
+        <textarea class="campo-form__entrada" id="observacao" maxlength="255" rows="2" placeholder="Algo importante para o administrador"></textarea>
+      </label>
     </fieldset>
 
-    <label class="campo-form">
-      <span class="campo-form__rotulo">Quantas bombas ou tanques (se souber)</span>
-      <input class="campo-form__entrada" id="tanques" type="text" inputmode="decimal">
-    </label>
-
-    <label class="campo-form">
-      <span class="campo-form__rotulo">Choveu depois?</span>
-      <select class="campo-form__entrada" id="choveu">
-        <option value="nao">Não</option>
-        <option value="sim">Sim</option>
-      </select>
-    </label>
-    <label class="campo-form" id="campo-horas" hidden>
-      <span class="campo-form__rotulo">Quantas horas depois?</span>
-      <input class="campo-form__entrada" id="horas-chuva" type="text" inputmode="decimal">
-    </label>
-
-    <label class="campo-form">
-      <span class="campo-form__rotulo">Observação</span>
-      <textarea class="campo-form__entrada" id="observacao" maxlength="255" rows="2"></textarea>
-    </label>
-
-    <button type="submit" class="botao botao--principal">Enviar</button>
+    <button type="submit" class="botao botao--principal">Conferir antes de enviar</button>
   </form>
 </section>
 
-<!-- 3. Meus lançamentos -->
+<!-- 3. Conferir -->
+<section class="tela" id="tela-conferir" hidden>
+  <div class="tela__cabecalho">
+    <h2 class="tela__titulo">Confira antes de enviar</h2>
+    <p class="tela__subtitulo">Se algo estiver errado, toque em "Voltar e corrigir". Nada foi enviado ainda.</p>
+  </div>
+  <ul class="lista-avisos" id="avisos-conferir" hidden></ul>
+  <dl class="painel-bloco resumo-conferir" id="resumo-conferir"></dl>
+  <div class="botoes-conferir">
+    <button type="button" class="botao botao--principal" id="confirmar-envio">Está certo, enviar</button>
+    <button type="button" class="botao botao--secundario" id="voltar-corrigir">Voltar e corrigir</button>
+  </div>
+</section>
+
+<!-- 4. Meus lançamentos -->
 <section class="tela" id="tela-meus" hidden>
-  <h2 class="tela__titulo">Meus lançamentos</h2>
+  <div class="tela__cabecalho">
+    <h2 class="tela__titulo">Meus lançamentos</h2>
+    <p class="tela__subtitulo">Acompanhe o que já foi enviado e o que ainda está no celular.</p>
+  </div>
   <ul class="lista-lancamentos" id="lista-meus"></ul>
 </section>
 
@@ -108,28 +194,28 @@ const paginaCelular = r'''<!DOCTYPE html>
   <div class="produto">
     <label class="campo-form">
       <span class="campo-form__rotulo">Produto</span>
-      <select class="campo-form__entrada produto__insumo" required></select>
+      <select class="campo-form__entrada produto__insumo"></select>
     </label>
-    <label class="campo-form produto__outro" hidden>
+    <label class="campo-form produto__outro campo-outro" hidden>
       <span class="campo-form__rotulo">Nome do produto</span>
-      <input class="campo-form__entrada produto__nome-outro" type="text" maxlength="80">
+      <input class="campo-form__entrada produto__nome-outro" type="text" maxlength="80" placeholder="Escreva o nome do produto">
     </label>
     <div class="produto__quantidade">
       <label class="campo-form">
-        <span class="campo-form__rotulo">Quanto gastou</span>
-        <input class="campo-form__entrada produto__qtd" type="text" inputmode="decimal" required>
+        <span class="campo-form__rotulo">Quanto gastou no total</span>
+        <input class="campo-form__entrada campo-form__entrada--mono produto__qtd" type="text" inputmode="decimal" placeholder="Ex.: 1,5">
       </label>
       <label class="campo-form">
         <span class="campo-form__rotulo">Medida</span>
         <select class="campo-form__entrada produto__unidade"></select>
       </label>
     </div>
-    <button type="button" class="botao botao--perigo produto__remover">Tirar produto</button>
+    <button type="button" class="botao botao--perigo produto__remover">Tirar este produto</button>
   </div>
 </template>
 </main>
 
-<nav class="menu-baixo" id="menu" hidden>
+<nav class="menu-baixo" id="menu" hidden aria-label="Navegação do trabalhador">
   <button type="button" class="botao botao--menu" data-tela="tela-nova">Nova</button>
   <button type="button" class="botao botao--menu" data-tela="tela-meus">Meus</button>
   <button type="button" class="botao botao--menu" id="sair">Sair</button>

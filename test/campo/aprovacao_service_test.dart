@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
+import 'package:caderno_fazenda/models/bomba_costal.dart';
 import 'package:test/test.dart';
 
 import 'ajuda_campo.dart';
@@ -196,4 +197,88 @@ void main() {
       expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
     },
   );
+  test(
+    'aceita múltiplos equipamentos por operação e registra na aprovação',
+    () async {
+      final bomba = await a.repos.aplicadores.salvar(
+        BombaCostal(modelo: 'Jacto PJH', capacidadeMaximaL: 20),
+      );
+      final l = await a.aprovacao.receber(
+        LancamentoCampo(
+          codigo: 'codigo-multi-equip-01',
+          usuarioId: a.trabalhador.id!,
+          data: DateTime(2026, 12, 11),
+          operacaoId: a.dados.operacao.id!,
+          aplicadorIds: [a.dados.drone.id!, bomba.id!, a.dados.drone.id!],
+          talhaoIds: [a.dados.chico1.id!],
+          itens: [
+            ItemLancamento(
+              insumoId: a.dados.orkestra.id,
+              quantidade: 1.5,
+              unidade: 'L',
+            ),
+          ],
+          tanques: 2,
+          enviadoEm: a.agora,
+        ),
+      );
+      expect(l.aplicadorIds, [a.dados.drone.id!, bomba.id!]);
+      expect(l.aplicadorId, a.dados.drone.id!);
+
+      // Capacidades diferentes (70 L e 20 L) não chutam calda sugerida.
+      final sugestao = await a.aprovacao.sugerir(l);
+      expect(sugestao.taxaSugeridaLPorHa, isNull);
+
+      final resultado = await a.aprovacao.aprovar(
+        l.id!,
+        a.admin,
+        taxaLitrosPorHa: 100,
+      );
+      final aplicacoes = await a.repos.aplicacoes.listarTodos();
+      expect(aplicacoes, hasLength(1));
+      expect(resultado.aplicacao.observacao, contains('Equipamentos:'));
+      expect(resultado.aplicacao.observacao, contains('drone DJI'));
+      expect(
+        resultado.aplicacao.observacao,
+        contains('bomba costal Jacto PJH'),
+      );
+    },
+  );
+
+  test('exige ao menos um equipamento válido ao criar e receber', () async {
+    expect(
+      () => LancamentoCampo(
+        codigo: 'codigo-sem-equip-01',
+        usuarioId: a.trabalhador.id!,
+        data: DateTime(2026, 12, 11),
+        operacaoId: a.dados.operacao.id!,
+        aplicadorIds: const [],
+        talhaoIds: [a.dados.chico1.id!],
+        itens: [ItemLancamento(insumoId: 1, quantidade: 1, unidade: 'L')],
+        enviadoEm: a.agora,
+      ),
+      throwsA(isA<DadoInvalidoException>()),
+    );
+
+    final invalido = LancamentoCampo(
+      codigo: 'codigo-equip-999-01',
+      usuarioId: a.trabalhador.id!,
+      data: DateTime(2026, 12, 11),
+      operacaoId: a.dados.operacao.id!,
+      aplicadorIds: [a.dados.drone.id!, 9999],
+      talhaoIds: [a.dados.chico1.id!],
+      itens: [
+        ItemLancamento(
+          insumoId: a.dados.orkestra.id,
+          quantidade: 1,
+          unidade: 'L',
+        ),
+      ],
+      enviadoEm: a.agora,
+    );
+    await expectLater(
+      a.aprovacao.receber(invalido),
+      throwsA(isA<RegistroNaoEncontradoException>()),
+    );
+  });
 }

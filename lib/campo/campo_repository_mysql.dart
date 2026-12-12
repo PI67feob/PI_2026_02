@@ -73,8 +73,14 @@ class CampoRepositoryMysql implements CampoRepository {
           'codigo': lancamento.codigo,
           'id_usuario_campo': lancamento.usuarioId,
           'data_aplicacao': dataSql(lancamento.data),
+          'id_area': lancamento.areaId,
+          'area_outro': lancamento.areaOutro,
           'id_operacao': lancamento.operacaoId,
+          'operacao_outro': lancamento.operacaoOutro,
           'id_aplicador': lancamento.aplicadorId,
+          'aplicador_outro': lancamento.aplicadorOutro,
+          'talhao_outro': lancamento.talhaoOutro,
+          'trabalhador_outro': lancamento.trabalhadorOutro,
           'tanques': lancamento.tanques,
           'horas_ate_chuva': lancamento.horasAteChuva,
           'observacao': lancamento.observacao,
@@ -86,6 +92,20 @@ class CampoRepositoryMysql implements CampoRepository {
             'INSERT INTO lancamento_campo_talhao '
             '(id_lancamento_campo, id_talhao) VALUES (:l, :t)',
             {'l': id, 't': talhao},
+          );
+        }
+        for (final aplicador in lancamento.aplicadorIds) {
+          await t.execute(
+            'INSERT INTO lancamento_campo_aplicador '
+            '(id_lancamento_campo, id_aplicador) VALUES (:l, :a)',
+            {'l': id, 'a': aplicador},
+          );
+        }
+        for (final pessoa in lancamento.trabalhadorIds) {
+          await t.execute(
+            'INSERT INTO lancamento_campo_trabalhador '
+            '(id_lancamento_campo, id_usuario_campo) VALUES (:l, :u)',
+            {'l': id, 'u': pessoa},
           );
         }
         for (final item in lancamento.itens) {
@@ -226,6 +246,24 @@ class CampoRepositoryMysql implements CampoRepository {
       'WHERE id_lancamento_campo = :id ORDER BY id_talhao',
       {'id': id},
     );
+    final aplicadores = await conexao.execute(
+      'SELECT id_aplicador FROM lancamento_campo_aplicador '
+      'WHERE id_lancamento_campo = :id ORDER BY id_aplicador',
+      {'id': id},
+    );
+    final aplicadorPrincipal = _inteiroOuNulo(l['id_aplicador']);
+    final idsAplicadores = <int>[
+      for (final a in aplicadores.rows) inteiro(a.colByName('id_aplicador')),
+    ];
+    if (aplicadorPrincipal != null &&
+        !idsAplicadores.contains(aplicadorPrincipal)) {
+      idsAplicadores.insert(0, aplicadorPrincipal);
+    }
+    final pessoas = await conexao.execute(
+      'SELECT id_usuario_campo FROM lancamento_campo_trabalhador '
+      'WHERE id_lancamento_campo = :id ORDER BY id_usuario_campo',
+      {'id': id},
+    );
     final itens = await conexao.execute(
       'SELECT * FROM lancamento_campo_item WHERE id_lancamento_campo = :id '
       'ORDER BY id_lancamento_campo_item',
@@ -236,11 +274,20 @@ class CampoRepositoryMysql implements CampoRepository {
       codigo: l['codigo'].toString(),
       usuarioId: inteiro(l['id_usuario_campo']),
       data: DateTime.parse(l['data_aplicacao'].toString()),
-      operacaoId: inteiro(l['id_operacao']),
-      aplicadorId: inteiro(l['id_aplicador']),
+      areaId: _inteiroOuNulo(l['id_area']),
+      areaOutro: textoOuNulo(l['area_outro']),
+      operacaoId: _inteiroOuNulo(l['id_operacao']),
+      operacaoOutro: textoOuNulo(l['operacao_outro']),
+      aplicadorIds: idsAplicadores,
+      aplicadorOutro: textoOuNulo(l['aplicador_outro']),
       talhaoIds: [
         for (final t in talhoes.rows) inteiro(t.colByName('id_talhao')),
       ],
+      talhaoOutro: textoOuNulo(l['talhao_outro']),
+      trabalhadorIds: [
+        for (final p in pessoas.rows) inteiro(p.colByName('id_usuario_campo')),
+      ],
+      trabalhadorOutro: textoOuNulo(l['trabalhador_outro']),
       itens: [for (final linha in itens.rows) _paraItem(linha.assoc())],
       tanques: decimalOuNulo(l['tanques']),
       horasAteChuva: decimalOuNulo(l['horas_ate_chuva']),
